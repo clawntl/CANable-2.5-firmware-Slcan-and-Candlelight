@@ -37,9 +37,11 @@ If you get blocked by the firewall on netcult.ch, you can also read the "User & 
 ## This fork
 
 This fork is the firmware source used by [CAN Bench](https://github.com/clawntl/can-bench).
-The [Firmware release](.github/workflows/release.yml) workflow compiles every board on Linux and
-publishes the `.dfu` files as a GitHub Release; CAN Bench's *Get latest from GitHub* downloads them.
+GitHub Actions builds every board on each push ([Build](.github/workflows/build.yml)); releases are
+published from the Actions tab, and CAN Bench's *Get latest from GitHub* downloads their `.dfu` files.
 
-- Build locally on Linux: `./Build/build_all.sh` (needs `arm-none-eabi-gcc`, newlib, `make`, `python3`) —
-  the `.dfu` files land in `Release/`.
-- New release: bump `FIRMWARE_VERSION` in `Build/GCC_Rules.mk` (e.g. `0x261119` → tag `v26.11.19`) and push to `main`.
+- Build locally on Linux: `./Build/build_all.sh` (needs `arm-none-eabi-gcc`, newlib, `make`, `python3`;
+  uses `ccache` if installed) — the `.dfu` files land in `Release/`.
+- New release: write the changes under *Unreleased* in [CHANGELOG.md](CHANGELOG.md), then Actions →
+  **Release** → *Run workflow*. It sets `FIRMWARE_VERSION` in `Build/GCC_Rules.mk` to today's date
+  (e.g. `0x261201` → tag `v26.12.01`), commits it and publishes the release.

@@ -1,0 +1,135 @@
+name: Build
+
+# Every push and pull request: builds all CANable 2.5 firmwares (Slcan + Candlelight, every board)
+# with arm-none-eabi-gcc and wraps them into .dfu files.
+#
+# Releasing: Actions tab -> Release -> Run workflow. That sets FIRMWARE_VERSION in
+# Build/GCC_Rules.mk to today's date, commits it to main and runs this workflow with the new
+# commit, which then publishes the release (notes from CHANGELOG.md). Ordinary pushes never
+# publish anything.
+#
+# CAN Bench (github.com/clawntl/can-bench) downloads the .dfu files of the latest release.
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to build and release
+        type: string
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      release: ${{ steps.v.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - id: v
+        run: |
+          # FIRMWARE_VERSION = 0x261119  ->  26.11.19
+          raw=$(sed -n 's/^FIRMWARE_VERSION *= *0x\([0-9]\{6\}\).*/\1/p' Build/GCC_Rules.mk)
+          [[ -n "$raw" ]] || { echo "::error::FIRMWARE_VERSION not found in Build/GCC_Rules.mk"; exit 1; }
+          version="${raw:0:2}.${raw:2:2}.${raw:4:2}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          release=false
+          # only when called by the Release workflow (which passes the commit to release)
+          if [[ -n "${{ inputs.ref }}" ]]; then
+            if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+              echo "::notice::v$version is already released."
+            else
+              echo "v$version has no release yet: this run publishes it."
+              release=true
+            fi
+          fi
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      # The toolchain packages are cached, so apt does not download ~500 MB on every run.
+      - name: Toolchain
+        uses: awalsh128/cache-apt-pkgs-action@v1
+        with:
+          packages: gcc-arm-none-eabi libnewlib-arm-none-eabi ccache
+          version: 1
+
+      # Compiler cache: branches and pull requests restore main's, only main saves a new one.
+      - name: ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ github.ref == 'refs/heads/main' && 'main' || 'branch' }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-main-
+
+      - name: Build all boards
+        env:
+          CCACHE_MAXSIZE: 300M
+        run: |
+          export CCACHE_DIR="$HOME/.cache/ccache"
+          arm-none-eabi-gcc --version | head -1
+          ./Build/build_all.sh Release
+          (cd Release && sha256sum *.dfu > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ needs.version.outputs.version }}
+          path: Release/*
+          if-no-files-found: error
+
+  release:
+    needs: [version, build]
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: firmware-${{ needs.version.outputs.version }}
+          path: dist
+      - name: Release notes
+        run: |
+          v="${{ needs.version.outputs.version }}"
+          # the CHANGELOG.md section for this version: from its "## v..." heading to the next
+          awk -v v="v$v" '/^## / { if (on) exit; on = ($2 == v); next } on' CHANGELOG.md > notes.md || true
+          grep -q '[^[:space:]]' notes.md || echo "See the commits since the last release." > notes.md
+          cat >> notes.md <<NOTES
+
+          ### Downloads
+
+          One \`.dfu\` file per firmware and board: **Slcan** (serial port) or **Candlelight** (USB / gs_usb),
+          firmware version 0x${v//./} (shown as ${v}).
+          Flash them with [CAN Bench](https://github.com/clawntl/can-bench) (Firmware Update page →
+          *Get latest from GitHub*), the ElmüSoft firmware updater, or \`dfu-util\`.
+          \`SHA256SUMS.txt\` has the checksums.
+          NOTES
+          ls -l dist
+          cat notes.md
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v${{ needs.version.outputs.version }}"
+          sha="$(git rev-parse HEAD)"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" dist/* --clobber
+          else
+            gh release create "$tag" dist/* --target "$sha" --title "CANable 2.5 firmware $tag" --notes-file notes.md
+          fi
