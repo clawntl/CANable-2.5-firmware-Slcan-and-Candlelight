@@ -1,0 +1,106 @@
+# Builds all CANable 2.5 firmwares (Slcan + Candlelight, every board) with arm-none-eabi-gcc
+# and publishes them as .dfu files in a GitHub Release.
+#
+# The release tag comes from FIRMWARE_VERSION in Build/GCC_Rules.mk:
+#   FIRMWARE_VERSION = 0x261119  ->  tag v26.11.19
+# A push to main that changes the firmware builds it; when FIRMWARE_VERSION is new, a release is
+# created. Bump FIRMWARE_VERSION to publish a new release. Run the workflow by hand to rebuild,
+# or to replace the files of an existing release ("replace" input).
+#
+# CAN Bench (github.com/clawntl/can-bench) downloads the .dfu files of the latest release.
+name: Firmware release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Firmware/**"
+      - "STM32/**"
+      - "Build/**"
+      - ".github/workflows/release.yml"
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      replace:
+        description: "Replace the files if a release for this FIRMWARE_VERSION already exists"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.ver.outputs.tag }}
+      version: ${{ steps.ver.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi make python3
+          arm-none-eabi-gcc --version | head -1
+
+      - name: Version
+        id: ver
+        run: |
+          RAW=$(sed -n 's/^FIRMWARE_VERSION *= *0x\([0-9]\{6\}\).*/\1/p' Build/GCC_Rules.mk)
+          [[ -n "$RAW" ]] || { echo "FIRMWARE_VERSION not found in Build/GCC_Rules.mk"; exit 1; }
+          VERSION="${RAW:0:2}.${RAW:2:2}.${RAW:4:2}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Firmware version $VERSION"
+
+      - name: Build all boards
+        run: ./Build/build_all.sh Release
+
+      - name: Checksums
+        working-directory: Release
+        run: sha256sum *.dfu > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ steps.ver.outputs.version }}
+          path: Release/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.build.outputs.tag }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: firmware-${{ needs.build.outputs.version }}
+          path: Release
+
+      - name: Create or update the release
+        run: |
+          cd Release
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            if [[ "${{ inputs.replace }}" == "true" ]]; then
+              gh release upload "$TAG" ./* --clobber --repo "$GITHUB_REPOSITORY"
+              echo "Replaced the files of release $TAG."
+            else
+              echo "::notice::Release $TAG already exists. Bump FIRMWARE_VERSION in Build/GCC_Rules.mk for a new release, or run the workflow by hand with 'replace'."
+            fi
+            exit 0
+          fi
+          cat > notes.md <<NOTES
+          CANable 2.5 firmware **$VERSION** (FIRMWARE_VERSION 0x${VERSION//./}), built from ${GITHUB_SHA::7}.
+
+          One \`.dfu\` file per firmware and board: **Slcan** (serial port) or **Candlelight** (USB / gs_usb).
+          Flash them with [CAN Bench](https://github.com/clawntl/can-bench) (Firmware Update page → *Get latest from GitHub*),
+          the ElmüSoft firmware updater, or \`dfu-util\`.
+          NOTES
+          gh release create "$TAG" ./*.dfu SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "CANable 2.5 firmware $VERSION" --notes-file notes.md
