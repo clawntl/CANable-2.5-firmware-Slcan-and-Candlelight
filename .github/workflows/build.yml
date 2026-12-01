@@ -61,12 +61,20 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
 
-      # The toolchain packages are cached, so apt does not download ~500 MB on every run.
-      - name: Toolchain
-        uses: awalsh128/cache-apt-pkgs-action@v1
+      # The downloaded .deb files are cached, so apt does not fetch ~500 MB on every run.
+      # (A real apt-get install: caching the installed files instead missed newlib's nano.specs.)
+      - uses: actions/cache@v4
         with:
-          packages: gcc-arm-none-eabi libnewlib-arm-none-eabi ccache
-          version: 1
+          path: ~/apt-archives
+          key: apt-arm-none-eabi-ubuntu-24.04-v1
+      - name: Toolchain
+        run: |
+          mkdir -p ~/apt-archives/partial
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends -o Dir::Cache::Archives="$HOME/apt-archives" \
+            gcc-arm-none-eabi libnewlib-arm-none-eabi ccache make python3
+          sudo chown -R "$USER" ~/apt-archives
+          test -f /usr/lib/arm-none-eabi/newlib/nano.specs
 
       # Compiler cache: branches and pull requests restore main's, only main saves a new one.
       - name: ccache
