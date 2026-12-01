@@ -38,11 +38,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The toolchain packages are cached, so apt does not download ~500 MB on every run.
       - name: Toolchain
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi make python3
-          arm-none-eabi-gcc --version | head -1
+        uses: awalsh128/cache-apt-pkgs-action@v1
+        with:
+          packages: gcc-arm-none-eabi libnewlib-arm-none-eabi ccache
+          version: 1
+
+      # Compiler cache; pull requests restore main's cache, only main saves.
+      - name: ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ github.ref_name == 'main' && 'main' || 'pr' }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-main-
 
       - name: Version
         id: ver
@@ -55,7 +65,12 @@ jobs:
           echo "Firmware version $VERSION"
 
       - name: Build all boards
-        run: ./Build/build_all.sh Release
+        env:
+          CCACHE_MAXSIZE: 300M
+        run: |
+          export CCACHE_DIR="$HOME/.cache/ccache"
+          arm-none-eabi-gcc --version | head -1
+          ./Build/build_all.sh Release
 
       - name: Checksums
         working-directory: Release
