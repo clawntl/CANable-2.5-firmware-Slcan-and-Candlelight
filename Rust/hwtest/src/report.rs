@@ -79,6 +79,33 @@ impl Run {
         }
     }
 
+    /// Firmware profiling readings ("P1 loop=8000 max=40us irq=12.3%/4000 ..."), one row per value.
+    pub fn profile(&mut self, test: &str, lines: &[String]) {
+        for line in lines {
+            for tok in line.split_whitespace().skip(1) {
+                let Some((key, val)) = tok.split_once('=') else { continue };
+                let name = |what: &str| format!("{test} – fw {what}");
+                // "12.3%/4567": share of the time and calls per second
+                if let Some((pct, rate)) = val.split_once("%/") {
+                    if let (Ok(p), Ok(r)) = (pct.parse::<f64>(), rate.parse::<f64>()) {
+                        self.metric(&name(&format!("{key} time")), Status::Info, p, "%", true, "");
+                        self.metric(&name(&format!("{key} calls")), Status::Info, r, "/s", true, "");
+                    }
+                } else if let Some(p) = val.strip_suffix('%') {
+                    if let Ok(p) = p.parse::<f64>() {
+                        self.metric(&name(&format!("{key} time")), Status::Info, p, "%", true, "");
+                    }
+                } else if let Some(us) = val.strip_suffix("us") {
+                    if let Ok(v) = us.parse::<f64>() {
+                        self.metric(&name(&format!("{key} pass")), Status::Info, v, "µs", true, "");
+                    }
+                } else if let Ok(v) = val.parse::<f64>() {
+                    self.metric(&name(key), Status::Info, v, "/s", false, "");
+                }
+            }
+        }
+    }
+
     pub fn failures(&self) -> usize {
         self.checks.iter().filter(|c| c.status == Status::Fail).count()
     }
@@ -137,6 +164,10 @@ impl Report {
                 let (bv, cv, flag) = match (bc.and_then(|x| x.metric), cc.metric) {
                     // only tested on the candidate (replug, sleep): nothing to compare
                     _ if bc.is_none() => ("–".to_string(), cc.status.mark().to_string(), String::new()),
+                    (Some((bv, unit, _)), Some((cv, _, _))) if cc.name.contains(" – fw ") => {
+                        let change = if bv.abs() > 1e-9 { format!("{:+.0} %", (cv - bv) / bv * 100.0) } else { String::new() };
+                        (format!("{bv:.1} {unit}"), format!("{cv:.1} {unit}"), change)
+                    }
                     (Some((bv, unit, lower)), Some((cv, _, _))) => {
                         let change = if bv.abs() > 1e-9 { (cv - bv) / bv * 100.0 } else { 0.0 };
                         // times (ms) vary from run to run: flag only clear differences
@@ -230,5 +261,15 @@ mod tests {
         assert!(md.contains("| USB: Product | INFO | INFO | ⚠ differs |"));
         assert!(md.contains("| Replug 1: found again | – | PASS |  |"), "{md}");
         assert!(md.contains("| Enter DFU mode | 797.0 ms | 895.0 ms | +12 % |"), "{md}");
+
+        let mut p = Run::new("x", "y");
+        p.profile("T", &["P1 loop=81234 max=55us irq=12.3%/4567 task=0.0%/0".into(), "P2 buf=20.5% can=30.1% out=6800 in=900 ib=12 cf=0".into()]);
+        let get = |n: &str| p.checks.iter().find(|c| c.name == n).and_then(|c| c.metric).map(|m| m.0);
+        assert_eq!(get("T – fw loop"), Some(81234.0));
+        assert_eq!(get("T – fw max pass"), Some(55.0));
+        assert_eq!(get("T – fw irq time"), Some(12.3));
+        assert_eq!(get("T – fw irq calls"), Some(4567.0));
+        assert_eq!(get("T – fw buf time"), Some(20.5));
+        assert_eq!(get("T – fw ib"), Some(12.0));
     }
 }

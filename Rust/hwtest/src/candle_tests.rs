@@ -231,6 +231,7 @@ fn loopback(run: &mut Run, intf: Interface, info: &candle::CandleInfo, t: &Test)
     let (mut echoes, mut received, mut bad_data, mut wrong_id, mut errors, mut busload) = (0u32, 0u32, 0u32, 0u32, Vec::<String>::new(), 0u8);
     let mut expect_rx: u32 = 0; // next sequence number expected back
     let mut skipped: u32 = 0; // frames missing between received ones
+    let mut profile: [String; 2] = Default::default(); // firmware profiling, see Firmware/profile.c
     let mut usb_bytes: u64 = 0;
     let start = Instant::now();
     let mut done_sending = None;
@@ -297,6 +298,11 @@ fn loopback(run: &mut Run, intf: Interface, info: &candle::CandleInfo, t: &Test)
                             }
                         }
                         candle::InMsg::Busload(p) => busload = busload.max(p),
+                        // firmware profiling readings: keep the last pair taken while sending
+                        candle::InMsg::Text(t) if (t.starts_with("P1 ") || t.starts_with("P2 ")) && done_sending.is_none() => {
+                            let slot = if t.starts_with("P1 ") { 0 } else { 1 };
+                            profile[slot] = t;
+                        }
                         candle::InMsg::Text(_) => {}
                     }
                 }
@@ -345,6 +351,8 @@ fn loopback(run: &mut Run, intf: Interface, info: &candle::CandleInfo, t: &Test)
     } else {
         run.metric(t.name, status, sent as f64 / secs, "frames/s", false, detail);
         run.metric(&format!("{} – USB data", t.name), Status::Info, usb_bytes as f64 / secs / 1024.0, "KB/s", false, "");
+        let lines: Vec<String> = profile.iter().filter(|l| !l.is_empty()).cloned().collect();
+        run.profile(t.name, &lines);
         if busload > 0 {
             run.metric(&format!("{} – busload report", t.name), Status::Info, busload as f64, "%", false, "");
         }

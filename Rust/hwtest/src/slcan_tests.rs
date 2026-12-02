@@ -128,6 +128,7 @@ fn loopback(
     let mut errors: Vec<String> = Vec::new();
     let mut expect_rx = 0u32;
     let mut skipped = 0u32; // frames missing between received ones
+    let mut profile: [String; 2] = Default::default(); // firmware profiling, see Firmware/profile.c
     let mut marker: u8 = 0;
     let mut bytes: u64 = 0;
     let start = Instant::now();
@@ -188,6 +189,11 @@ fn loopback(
                 if lvl >= 2 {
                     errors.push(txt);
                 }
+            } else if let Some(text) = t.strip_prefix('>') {
+                // firmware profiling readings: keep the last pair taken while sending
+                if (text.starts_with("P1 ") || text.starts_with("P2 ")) && done_sending.is_none() {
+                    profile[if text.starts_with("P1 ") { 0 } else { 1 }] = text.to_string();
+                }
             } else if t.starts_with('#') {
                 errors.push(format!("feedback {t}"));
             }
@@ -228,6 +234,8 @@ fn loopback(
     } else {
         run.metric(name, status, sent as f64 / secs, "frames/s", false, detail);
         run.metric(&format!("{name} – serial data"), Status::Info, bytes as f64 / secs / 1024.0, "KB/s", false, "");
+        let lines: Vec<String> = profile.iter().filter(|l| !l.is_empty()).cloned().collect();
+        run.profile(name, &lines);
         if busload > 0 {
             run.metric(&format!("{name} – busload report"), Status::Info, busload as f64, "%", false, "");
         }
