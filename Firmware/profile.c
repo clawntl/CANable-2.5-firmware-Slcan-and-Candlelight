@@ -85,6 +85,11 @@ void prof_report(uint8_t channel)
              per_sec(cnt[PROF_OUT_XFER], total), per_sec(cnt[PROF_IN_XFER], total),
              per_sec(cnt[PROF_IN_BUSY],  total), per_sec(cnt[PROF_CAN_FULL], total));
     control_send_debug_mesg(channel, buf);
+    // P3 evin=<% of time>/<calls/s> evout=... rd=<% of time>/<calls/s> wr=...
+    #define PCT_CALLS(s) permille(cyc[s], total) / 10, permille(cyc[s], total) % 10, per_sec(calls[s], total)
+    snprintf(buf, sizeof(buf), "P3 evin=%lu.%lu%%/%lu evout=%lu.%lu%%/%lu rd=%lu.%lu%%/%lu wr=%lu.%lu%%/%lu",
+             PCT_CALLS(PROF_EV_IN), PCT_CALLS(PROF_EV_OUT), PCT_CALLS(PROF_RD), PCT_CALLS(PROF_WR));
+    control_send_debug_mesg(channel, buf);
 
     LoopCount   = 0;
     LoopMax     = 0;

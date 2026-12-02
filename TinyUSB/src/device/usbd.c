@@ -34,6 +34,7 @@
 
 #include "device/usbd.h"
 #include "device/usbd_pvt.h"
+#include "profile.h" // CANable 2.5 (CAN Bench) local patch: temporary profiling
 
 //--------------------------------------------------------------------+
 // USBD Configuration
@@ -772,7 +773,9 @@ void tud_task_ext(uint32_t timeout_ms, bool in_isr) {
           TU_ASSERT(driver,);
 
           TU_LOG_USBD("  %s xfer callback\r\n", driver->name);
+          uint32_t prof_t0 = prof_now(); // local patch: temporary profiling
           driver->xfer_cb(event.rhport, ep_addr, (xfer_result_t) event.xfer_complete.result, event.xfer_complete.len);
+          prof_add(ep_dir == TUSB_DIR_IN ? PROF_EV_IN : PROF_EV_OUT, prof_t0);
         }
         break;
       }

@@ -11,8 +11,10 @@ uint32_t usb_cdc_write(const uint8_t* buf, uint32_t len)
         return len; // no host: drop the data
 
     prof_count(PROF_IN_XFER); // here: data handed to USB
+    uint32_t t0 = prof_now();
     uint32_t written = tud_cdc_write(buf, len);
     tud_cdc_write_flush();
+    prof_add(PROF_WR, t0);
     return written;
 }
 
@@ -26,5 +28,8 @@ uint32_t usb_cdc_read(uint8_t* buf, uint32_t len)
     if (!tud_cdc_available())
         return 0;
     prof_count(PROF_OUT_XFER); // here: data read from USB
-    return tud_cdc_read(buf, len);
+    uint32_t t0 = prof_now();
+    uint32_t n  = tud_cdc_read(buf, len);
+    prof_add(PROF_RD, t0);
+    return n;
 }
