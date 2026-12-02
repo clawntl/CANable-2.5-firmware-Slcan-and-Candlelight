@@ -64,6 +64,7 @@ int main(void)
         led_process    (channel, tick_now);
         buf_process    (channel, tick_now);
         can_process    (channel, tick_now);
+        usb_task(); // again after the CAN work: finished USB transfers wait at most half a pass
         
         if (tick_now - tick_last >= 100)
         {

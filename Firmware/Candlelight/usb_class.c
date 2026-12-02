@@ -574,10 +574,10 @@ static bool USB_ClassControl(uint8_t rhport, uint8_t stage, tusb_control_request
     return USB_ControlRequest(rhport, stage, req);
 }
 
-// A transfer on a Candlelight endpoint has finished.
-// Called in the USB interrupt (xfer_isr), like the original stack did: the next OUT transfer is
-// started at once and the IN endpoint is free again without waiting for the main loop, which
-// matters at full CAN FD load. buf_store_can_frame_blob() is written for interrupt context.
+// A transfer on a Candlelight endpoint has finished (called from tud_task() in the main loop).
+// NOTE: handling this in the interrupt (xfer_isr) is NOT safe with the STM32 fsdev driver: it calls
+// the handler in the middle of its own endpoint handling, and starting the next transfer from there
+// corrupted multi-packet OUT transfers (CAN FD frames) on a WeAct Studio v2.
 static bool USB_TransferDone(uint8_t rhport, uint8_t ep_addr, xfer_result_t result, uint32_t xferred_bytes)
 {
     (void)result;
@@ -592,7 +592,7 @@ static bool USB_TransferDone(uint8_t rhport, uint8_t ep_addr, xfer_result_t resu
         buf_store_can_frame_blob(GLB_ProtoExt ? channel : 0, usb_buf->from_host_buf);
 
         // receive the next frame
-        usbd_edpt_xfer(rhport, ep_addr, usb_buf->from_host_buf, sizeof(usb_buf->from_host_buf), true);
+        usbd_edpt_xfer(rhport, ep_addr, usb_buf->from_host_buf, sizeof(usb_buf->from_host_buf), false);
     }
     else
     {
@@ -602,7 +602,7 @@ static bool USB_TransferDone(uint8_t rhport, uint8_t ep_addr, xfer_result_t resu
         if (usb_buf->SendZLP)
         {
             usb_buf->SendZLP = false;
-            usbd_edpt_xfer(rhport, ep_addr, NULL, 0, true);
+            usbd_edpt_xfer(rhport, ep_addr, NULL, 0, false);
         }
         else
         {
@@ -623,8 +623,8 @@ static const usbd_class_driver_t Candle_Driver =
     .reset           = USB_Reset,
     .open            = USB_Open,
     .control_xfer_cb = USB_ClassControl,
-    .xfer_cb         = USB_TransferDone, // not used: xfer_isr handles every transfer
-    .xfer_isr        = USB_TransferDone,
+    .xfer_cb         = USB_TransferDone,
+    .xfer_isr        = NULL,
     .sof             = NULL,
 };
 
@@ -655,11 +655,7 @@ void USBD_SendInDataToHost(uint8_t channel, uint8_t* buf, uint16_t len)
     // IMPORTANT:
     // The transfer does not copy the data: buf_class.to_host_buf must stay unchanged until it has been sent.
     // Data longer than 64 bytes is sent in several USB packets.
-    // interrupts off: the USB interrupt starts transfers on the other endpoints by itself
-    system_disable_irq();
-    bool started = usbd_edpt_xfer(0, EndpointsIN[channel], buf, len, false);
-    system_enable_irq();
-    if (!started)
+    if (!usbd_edpt_xfer(0, EndpointsIN[channel], buf, len, false))
     {
         usb_buf->TxBusy  = false;
         usb_buf->SendZLP = false;
