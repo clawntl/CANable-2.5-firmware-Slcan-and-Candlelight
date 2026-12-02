@@ -50,12 +50,16 @@ slower, screenshots next to it.
 canable-hwtest compare --candidate firmware-26.12.01.zip
 ```
 
-This takes about 3–5 minutes and needs nothing from you. For **Candlelight and Slcan**, first with the
+This takes about 15 minutes (3 runs) and needs nothing from you; `--repeat 1` does a single run. Each run does this: for **Candlelight and Slcan**, first with the
 current release from GitHub (baseline), then with the candidate:
 
 1. switch the adapter to DFU mode, flash the file (erase, write, verify), start it — timing each step;
 2. run the test suite (below);
-3. write `hwtest-<number>/report.md` (comparison table first) and `results.json`.
+3. write `hwtest-<number>/run1/report.md` (comparison table first) and `results.json`.
+
+After the last run it writes `hwtest-<number>/summary.md` (speeds of all runs with their average, and every
+failed check) and packs everything into **`hwtest-<number>.zip`**. `--report NAME` sets the name; an
+existing folder is never overwritten (`NAME-2` is used).
 
 The adapter ends up with the candidate's Candlelight firmware (`--finish baseline` to go back to the
 release). The exit code is 0 when everything passed.
@@ -129,5 +133,5 @@ These are about CAN Bench's window and installers, which a script cannot judge:
 - **WARN** — worth a look, e.g. loopback delivered echoes but no frames (then old and new should agree).
 - **INFO** — facts recorded for the comparison (USB strings, versions, descriptor bytes).
 
-Send `report.md` (and `results.json`) along with the board, the firmware type and your operating system
+Send the zip file (`compare`) or `report.md` and `results.json` along with the board, the firmware type and your operating system
 when something fails.

@@ -34,7 +34,8 @@ Connect ONE adapter (no CAN bus needed: the tests use internal loopback), close 
 
   canable-hwtest compare --candidate <FILES> [--baseline <FILES>] [options]
       Flash the baseline firmware, test it, flash the candidate, test it – for Candlelight and Slcan –
-      and write a side-by-side report. The adapter ends with the candidate Candlelight firmware.
+      and write a side-by-side report. Does it 3 times (--repeat), then writes a summary of all runs and
+      packs everything into one zip file. The adapter ends with the candidate Candlelight firmware.
 
   canable-hwtest builds
       List the branch test builds on GitHub that `all` tests.
@@ -56,15 +57,19 @@ Options:
   --socketcan                      Linux: also test through the kernel driver (needs can-utils and sudo)
   --can-bench <PATH>               take screenshots of CAN Bench with this adapter at the end
   --seconds <N>                    duration of each throughput run (default 5)
+  --repeat <N>                     compare: how many times to run the tests (default 3)
   --frames <N>                     frames per loopback test (default 500)
   --serial <KEY>                   which adapter, if several are connected (first 12 digits of the serial)
   --board <NAME> --mcu <MCU>       board and processor, if the firmware cannot tell (legacy / DFU mode)
-  --report <DIR>                   where to write report.md and results.json (default hwtest-<date-time>)
+  --report <DIR>                   where to write report.md and results.json (default hwtest-<date-time>);
+                                   compare: run1, run2, … and summary.md in it, and <DIR>.zip next to it
 ";
 
+#[derive(Clone)]
 pub struct Opts {
     pub seconds: f64,
     pub frames: usize,
+    repeat: usize,
     interactive: bool,
     /// hands-on tests at the end: None = ask at the start
     replug: Option<bool>,
@@ -89,6 +94,7 @@ fn parse_args(args: &[String]) -> Result<Opts, String> {
     let mut o = Opts {
         seconds: 5.0,
         frames: 500,
+        repeat: 3,
         interactive: false,
         replug: None,
         sleep: None,
@@ -115,6 +121,9 @@ fn parse_args(args: &[String]) -> Result<Opts, String> {
         match args[i].as_str() {
             "--seconds" => o.seconds = val(&mut i)?.parse().map_err(|_| "--seconds needs a number")?,
             "--frames" => o.frames = val(&mut i)?.parse().map_err(|_| "--frames needs a number")?,
+            "--repeat" => {
+                o.repeat = val(&mut i)?.parse().ok().filter(|n| *n > 0).ok_or("--repeat needs a number, 1 or more")?
+            }
             "--interactive" => {
                 o.replug = Some(true);
                 o.sleep = Some(true);
@@ -464,28 +473,70 @@ fn compare(opts: &Opts) -> Result<usize, String> {
     let det = detected(opts, &key, &m)?;
     let baseline = files::FwSet::load(&opts.baseline)?;
     let candidate = files::FwSet::load(&cand_spec)?;
-    let mut report = Report::new();
-    header(&mut report, &key, &det);
-    report.note(format!("Baseline: {}", baseline.source));
-    report.note(format!("Candidate: {}", candidate.source));
+    let dir = new_folder(&opts.report);
     let cands = vec![("candidate".to_string(), candidate)];
-    if !test_sets(&mut report, &key, &det, opts, &baseline, &cands) {
-        return finish_report(&report, opts);
-    }
-    if opts.interactive {
-        hands_on(&mut report, &key, &det, opts, "candidate", &cands[0].1);
+    let mut reports: Vec<Report> = Vec::new();
+    for n in 1..=opts.repeat {
+        println!("\n##### Run {n} of {} #####", opts.repeat);
+        let o = Opts { report: dir.join(format!("run{n}")), ..opts.clone() };
+        let mut report = Report::new();
+        header(&mut report, &key, &det);
+        report.note(format!("Baseline: {}", baseline.source));
+        report.note(format!("Candidate: {}", cands[0].1.source));
+        let ok = test_sets(&mut report, &key, &det, &o, &baseline, &cands);
+        if ok && n == opts.repeat {
+            if opts.interactive {
+                hands_on(&mut report, &key, &det, &o, "candidate", &cands[0].1);
+            }
+            let end = match opts.finish.as_str() {
+                "baseline" => Some(&baseline),
+                "none" => None,
+                _ => Some(&cands[0].1),
+            };
+            finish_flash(&key, &det, end, &o);
+            if let Some(cb) = &opts.can_bench {
+                screenshots(&mut report, cb, "", &o);
+            }
+        }
+        let saved = finish_report(&report, &o);
+        reports.push(report);
+        if let Err(e) = saved {
+            eprintln!("Cannot save the report of run {n}: {e}");
+        }
+        if !ok {
+            println!("\nStopped in run {n} of {}: flashing failed.", opts.repeat);
+            break;
+        }
     }
 
-    let end = match opts.finish.as_str() {
-        "baseline" => Some(&baseline),
-        "none" => None,
-        _ => Some(&cands[0].1),
-    };
-    finish_flash(&key, &det, end, opts);
-    if let Some(cb) = &opts.can_bench {
-        screenshots(&mut report, cb, "", opts);
+    let fails = reports.iter().map(Report::total_failures).sum();
+    let summary = report::summary(&reports);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
+    std::fs::write(dir.join("summary.md"), &summary).map_err(|e| e.to_string())?;
+    let zip_file = zip_name(&dir);
+    report::zip_folder(&dir, &zip_file)?;
+    println!("\n{summary}\nAll results: {}", std::path::absolute(&zip_file).unwrap_or(zip_file).display());
+    Ok(fails)
+}
+
+/// "result" → "result.zip" (keeps dots in the folder name).
+fn zip_name(dir: &std::path::Path) -> PathBuf {
+    let mut name = dir.file_name().unwrap_or(std::ffi::OsStr::new("hwtest")).to_os_string();
+    name.push(".zip");
+    dir.with_file_name(name)
+}
+
+/// The folder, or "<folder>-2", … if it (or its zip file) exists: never mix in or overwrite older results.
+fn new_folder(dir: &std::path::Path) -> PathBuf {
+    let mut p = dir.to_path_buf();
+    let mut n = 2;
+    while p.exists() || zip_name(&p).exists() {
+        let mut name = dir.file_name().unwrap_or(std::ffi::OsStr::new("hwtest")).to_os_string();
+        name.push(format!("-{n}"));
+        p = dir.with_file_name(name);
+        n += 1;
     }
-    finish_report(&report, opts)
+    p
 }
 
 fn header(report: &mut Report, key: &str, det: &fwmatch::Detected) {

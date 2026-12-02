@@ -237,6 +237,80 @@ impl Report {
     }
 }
 
+/// Several runs of the same comparison in one table: speeds of every run and their average, then every failed check.
+pub fn summary(reports: &[Report]) -> String {
+    let mut s = String::from("# CANable hardware test: summary\n\n");
+    for n in reports.first().map(|r| r.notes.as_slice()).unwrap_or(&[]) {
+        let _ = writeln!(s, "- {n}");
+    }
+    let fails: usize = reports.iter().map(Report::total_failures).sum();
+    let _ = writeln!(s, "- Runs: {}\n\n**Result: {}**\n", reports.len(), if fails == 0 { "all checks passed".to_string() } else { format!("{fails} check(s) failed") });
+
+    // speeds: one row per firmware type and test, in the order they were measured
+    let mut rows: Vec<(String, String)> = Vec::new();
+    for c in reports.iter().flat_map(|r| &r.runs).flat_map(|run| run.checks.iter().map(move |c| (run, c))) {
+        let row = (c.0.kind.clone(), c.1.name.clone());
+        if matches!(c.1.metric, Some((_, "frames/s", _))) && !row.0.is_empty() && !rows.contains(&row) {
+            rows.push(row);
+        }
+    }
+    let values = |kind: &str, name: &str, base: bool| -> Vec<f64> {
+        let of = reports.iter().flat_map(|r| &r.runs).filter(|r| r.baseline == base && r.kind == kind);
+        of.filter_map(|r| r.get(name)).filter_map(|c| c.metric).map(|m| m.0).collect()
+    };
+    let average = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+    let cell = |v: &[f64]| {
+        let each: Vec<String> = v.iter().map(|x| format!("{x:.0}")).collect();
+        if v.is_empty() { "not measured".into() } else { format!("**{:.0}** ({})", average(v), each.join(", ")) }
+    };
+    let _ = writeln!(s, "## Speed\n\nFrames/s: average (each run). Lost frames are listed under the failed checks.\n");
+    let _ = writeln!(s, "| Firmware | Test | Baseline | Candidate | Difference |\n|---|---|---|---|---|");
+    for (kind, name) in &rows {
+        let (b, c) = (values(kind, name, true), values(kind, name, false));
+        let diff = if b.is_empty() || c.is_empty() { "–".to_string() } else { format!("{:+.1} %", (average(&c) / average(&b) - 1.0) * 100.0) };
+        let _ = writeln!(s, "| {kind} | {name} | {} | {} | {diff} |", cell(&b), cell(&c));
+    }
+
+    let _ = writeln!(s, "\n## Failed checks\n");
+    if fails == 0 {
+        let _ = writeln!(s, "None.");
+    } else {
+        let _ = writeln!(s, "| Run | Firmware | Check | Details |\n|---|---|---|---|");
+    }
+    for (i, r) in reports.iter().enumerate() {
+        for run in &r.runs {
+            for c in run.checks.iter().filter(|c| c.status == Status::Fail) {
+                let _ = writeln!(s, "| {} | {} | {} | {} |", i + 1, run.label, c.name, c.detail.replace('|', "/").replace('\n', " "));
+            }
+        }
+    }
+    s
+}
+
+/// Packs a folder (with its subfolders) into a zip file.
+pub fn zip_folder(dir: &Path, zip_file: &Path) -> Result<(), String> {
+    fn add(z: &mut zip::ZipWriter<std::fs::File>, dir: &Path, prefix: &str) -> Result<(), String> {
+        let mut entries: Vec<_> = std::fs::read_dir(dir).map_err(|e| e.to_string())?.flatten().collect();
+        entries.sort_by_key(|e| e.file_name());
+        for e in entries {
+            let name = format!("{prefix}{}", e.file_name().to_string_lossy());
+            if e.path().is_dir() {
+                add(z, &e.path(), &format!("{name}/"))?;
+            } else {
+                z.start_file(name, zip::write::SimpleFileOptions::default()).map_err(|e| e.to_string())?;
+                let mut f = std::fs::File::open(e.path()).map_err(|e| e.to_string())?;
+                std::io::copy(&mut f, z).map_err(|e| e.to_string())?;
+            }
+        }
+        Ok(())
+    }
+    let f = std::fs::File::create(zip_file).map_err(|e| format!("Cannot create {}: {e}", zip_file.display()))?;
+    let mut z = zip::ZipWriter::new(f);
+    add(&mut z, dir, "")?;
+    z.finish().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -276,5 +350,44 @@ mod tests {
         assert_eq!(get("T – fw irq calls"), Some(4567.0));
         assert_eq!(get("T – fw buf time"), Some(20.5));
         assert_eq!(get("T – fw ib"), Some(12.0));
+    }
+
+    #[test]
+    fn summary_of_runs() {
+        let report = |base: f64, cand: Option<f64>| {
+            let mut r = Report::new();
+            for (label, v, baseline) in [("baseline Slcan", Some(base), true), ("candidate Slcan", cand, false)] {
+                let mut run = Run::new(label, "x.dfu");
+                run.kind = "Slcan".into();
+                run.baseline = baseline;
+                match v {
+                    Some(v) => run.metric("Throughput", Status::Pass, v, "frames/s", false, ""),
+                    None => run.add("Throughput", Status::Fail, "no answer"),
+                }
+                run.metric("Enter DFU mode", Status::Pass, 700.0, "ms", true, "");
+                r.runs.push(run);
+            }
+            r
+        };
+        let md = summary(&[report(1000.0, Some(900.0)), report(2000.0, None)]);
+        assert!(md.contains("| Slcan | Throughput | **1500** (1000, 2000) | **900** (900) | -40.0 % |"), "{md}");
+        assert!(md.contains("| 2 | candidate Slcan | Throughput | no answer |"), "{md}");
+        assert!(md.contains("1 check(s) failed") && !md.contains("Enter DFU"), "{md}");
+        assert!(summary(&[report(1.0, Some(1.0))]).contains("None."));
+    }
+
+    #[test]
+    fn zip_of_a_folder() {
+        let dir = std::env::temp_dir().join(format!("hwtest-zip-{}", std::process::id()));
+        let zip_file = dir.with_extension("zip");
+        std::fs::create_dir_all(dir.join("run1")).unwrap();
+        std::fs::write(dir.join("summary.md"), "s").unwrap();
+        std::fs::write(dir.join("run1/report.md"), "r").unwrap();
+        zip_folder(&dir, &zip_file).unwrap();
+        let mut z = zip::ZipArchive::new(std::fs::File::open(&zip_file).unwrap()).unwrap();
+        assert_eq!(z.len(), 2);
+        assert_eq!(std::io::read_to_string(z.by_name("run1/report.md").unwrap()).unwrap(), "r");
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::remove_file(&zip_file).unwrap();
     }
 }

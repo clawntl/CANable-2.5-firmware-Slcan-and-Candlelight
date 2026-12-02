@@ -179,6 +179,31 @@ fn frame_for(t: &Test, seq: u32) -> CanFrame {
     CanFrame { id, ext, rtr: false, fd: t.data.is_some(), brs: t.data.is_some(), esi: false, data }
 }
 
+/// Opens the endpoints. Right after the previous test they can still be busy for a moment: on Windows a
+/// cancelled transfer ends in the background and keeps its endpoint in use until then.
+fn open_channel(intf: &Interface) -> Result<candle::Candle, String> {
+    let start = Instant::now();
+    loop {
+        match candle::Candle::open(intf.clone(), 0) {
+            Err(e) if e.contains("already in use") && start.elapsed() < Duration::from_secs(2) => std::thread::sleep(Duration::from_millis(10)),
+            r => return r,
+        }
+    }
+}
+
+/// Cancels the transfers still in flight and waits until they have ended, so that the next test can open the endpoints.
+fn release_endpoints(c: &mut candle::Candle) {
+    c.ep_in.cancel_all();
+    c.ep_out.cancel_all();
+    let end = Instant::now() + Duration::from_secs(2);
+    while c.ep_in.pending() > 0 && Instant::now() < end {
+        let _ = c.ep_in.wait_next_complete(Duration::from_millis(100));
+    }
+    while c.ep_out.pending() > 0 && Instant::now() < end {
+        let _ = c.ep_out.wait_next_complete(Duration::from_millis(100));
+    }
+}
+
 /// Opens the channel in internal loopback mode, sends the frames, checks what comes back.
 fn loopback(run: &mut Run, intf: Interface, info: &candle::CandleInfo, t: &Test) -> Interface {
     let ln = info.nominal.unwrap_or(timing::Limits::nominal_g4());
@@ -216,7 +241,7 @@ fn loopback(run: &mut Run, intf: Interface, info: &candle::CandleInfo, t: &Test)
         let _ = candle::set_mode(&intf, 0, 0, candle::F_EXTENDED);
         return intf;
     }
-    let mut c = match candle::Candle::open(intf.clone(), 0) {
+    let mut c = match open_channel(&intf) {
         Ok(c) => c,
         Err(e) => {
             run.add(t.name, Status::Fail, e);
@@ -326,6 +351,7 @@ fn loopback(run: &mut Run, intf: Interface, info: &candle::CandleInfo, t: &Test)
     }
     let secs = done_sending.map(|d| d.duration_since(start)).unwrap_or(start.elapsed()).as_secs_f64().max(0.001);
     let _ = candle::set_mode(&c.intf, 0, 0, candle::F_EXTENDED);
+    release_endpoints(&mut c);
 
     errors.dedup();
     let lost_echo = sent.saturating_sub(echoes);
