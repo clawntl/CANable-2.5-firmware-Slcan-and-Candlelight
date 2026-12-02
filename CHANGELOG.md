@@ -6,6 +6,8 @@ turns that heading into the new version; the section becomes the release notes o
 
 ## Unreleased
 
+## v26.12.02 (2026-12-02)
+
 - **Rust crate `canable25`** in `Rust/`: the host side of the protocol (Candlelight, Slcan, DFU
   flashing, board capabilities, matching release files to adapters), moved here from CAN Bench so
   the firmware and the code that talks to it change together. Tested by CI on Linux, Windows and
