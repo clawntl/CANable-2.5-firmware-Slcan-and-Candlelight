@@ -15,6 +15,7 @@
 #include "utils.h"
 #include "buffer.h"
 #include "usb_device.h"
+#include "profile.h"
 
 uint32_t tick_last   = 0;
 bool     usb_suspend = false;
@@ -30,6 +31,7 @@ int main(void)
         while (true) {}
     }
   
+    prof_init();
     buf_init();
     can_init();
     utils_init();
@@ -39,6 +41,7 @@ int main(void)
     uint8_t channel = 0;    
     while (true)
     {
+        prof_loop();
         usb_task(); // USB events, control requests and finished transfers (TinyUSB)
 
         if (usb_is_suspended()) // computer is in sleep mode (USB off)
@@ -62,8 +65,12 @@ int main(void)
         
         uint32_t tick_now = HAL_GetTick();        
         led_process    (channel, tick_now);
+        uint32_t t0 = prof_now();
         buf_process    (channel, tick_now);
+        prof_add(PROF_BUF, t0);
+        t0 = prof_now();
         can_process    (channel, tick_now);
+        prof_add(PROF_CAN, t0);
         usb_task(); // again after the CAN work: finished USB transfers wait at most half a pass
         
         if (tick_now - tick_last >= 100)

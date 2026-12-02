@@ -18,6 +18,7 @@
 #include "usb_class.h"
 #include "candlelight_def.h"
 #include "can.h"
+#include "profile.h"
 
 // ----- Globals
 extern eUserFlags GLB_UserFlags[CHANNEL_COUNT];
@@ -92,7 +93,11 @@ void buf_process(uint8_t channel, uint32_t tick_now)
 void buf_process_host(uint8_t channel, buf_class* usb_buf)
 {
     if (usb_buf->TxBusy)
+    {
+        if (usb_buf->host_fifo.Count > 0)
+            prof_count(PROF_IN_BUSY);
         return; // USB IN transfer to the host is still in progress
+    }
 
     // only for testing: wait until there are 3 pending frames to be sent to the host in one blob
 #if DEBUG_TEST_BLOB
@@ -170,7 +175,11 @@ void buf_process_host(uint8_t channel, buf_class* usb_buf)
 void buf_process_can(uint8_t channel, buf_class* can_buf)
 {
     if (!can_is_tx_fifo_free(channel))
+    {
+        if (can_buf->can_fifo.Count > 0)
+            prof_count(PROF_CAN_FULL);
         return; // all 3 CAN Tx FIFO's are full
+    }
 
     kCanFrameObject k_CanFrame;
     if (!FifoRead(&can_buf->can_fifo, &k_CanFrame, sizeof(k_CanFrame), FIFO_ReadNext))

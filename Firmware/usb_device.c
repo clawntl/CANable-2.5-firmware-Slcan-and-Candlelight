@@ -5,6 +5,7 @@
 #include "usb_device.h"
 #include "can.h"
 #include "tusb.h"
+#include "profile.h"
 
 static volatile bool usb_suspended = false;
 
@@ -34,7 +35,11 @@ void usb_task()
     // tud_task() locks its event queue (USB interrupts off and on again) even when it is empty; this
     // runs in every pass of the main loop, so first check without a lock whether anything is waiting.
     if (tud_task_event_ready())
+    {
+        uint32_t t0 = prof_now();
         tud_task();
+        prof_add(PROF_USB_TASK, t0);
+    }
 }
 
 bool usb_is_suspended()
@@ -68,9 +73,16 @@ void tud_mount_cb()
 
 // STM32G4: low priority (control, bulk, interrupt, reset, suspend, wake-up, SOF) and high priority
 // (isochronous, unused) interrupts. STM32G0: one interrupt shared with UCPD.
-void USB_LP_IRQHandler()       { tud_int_handler(0); usb_class_after_irq(); }
-void USB_HP_IRQHandler()       { tud_int_handler(0); usb_class_after_irq(); }
-void USB_UCPD1_2_IRQHandler()  { tud_int_handler(0); usb_class_after_irq(); }
+static void usb_irq()
+{
+    uint32_t t0 = prof_now();
+    tud_int_handler(0);
+    usb_class_after_irq();
+    prof_add(PROF_USB_IRQ, t0);
+}
+void USB_LP_IRQHandler()       { usb_irq(); }
+void USB_HP_IRQHandler()       { usb_irq(); }
+void USB_UCPD1_2_IRQHandler()  { usb_irq(); }
 
 // Candlelight starts its next transfers here (Candlelight/usb_class.c); nothing to do for Slcan.
 __attribute__((weak)) void usb_class_after_irq() {}
