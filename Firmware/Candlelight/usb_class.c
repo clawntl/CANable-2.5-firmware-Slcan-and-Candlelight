@@ -3,20 +3,20 @@
     Implemenatation of USB GS Class (Geschwister Schneider)
     Copyright (c) 2025 ElmueSoft / Hubert Denkmair
     Modified by the CAN Bench contributors (2026): as modified, this file is licensed under the
-    AGPL-3.0-or-later with an additional permission for ST's USB library (see LICENSES.md).
+    AGPL-3.0-or-later (see LICENSES.md). USB stack: TinyUSB.
     https://netcult.ch/elmue/CANable Firmware Update
 */
 
 #include "usb_class.h"
-#include "usb_ctrlreq.h"
-#include "usb_core.h"
+#include "usb_device.h"
 #include "control.h"
 #include "buffer.h"
-#include "usb_lowlevel.h"
 #include "system.h"
 #include "utils.h"
 #include "dfu.h"
 #include "can.h"
+#include "tusb.h"
+#include "device/usbd_pvt.h"
 
 #define EP_DATA_PACKET_SIZE         64                      // Data endpoints IN + OUT = max 64 byte
 #define FIRMW_UPDATE_STR_IDX        (USBD_IDX_NEXT_STR + 0) // "Firmware Update Interface"
@@ -35,72 +35,23 @@
 #define USB_LEN_WINUSB_DESC         24
 #define USB_LEN_MS_OS_TOT_DESC      (USB_LEN_FEATURE_DESC + USB_LEN_WINUSB_DESC * USBD_INTERFACES_COUNT)
 
-// The PMA Buffer has a size of 1024 bytes and starts with the BTABLE (Buffer Description Table)
-// For each single buffered endpoint 8 bytes are reserved in the BTABLE for IN or OUT or both.
-// For each double buffered endpoint 8 bytes are reserved in the BTABLE for only one direction: IN or OUT. Both is not possible!
-// See "STM32G4 Series - Chapter USB.pdf" --> page 6 in subfolder Documentation
-// See USB_ActivateEndpoint() --> PCD_SET_EP_TX_ADDRESS() and PCD_SET_EP_DBUF_ADDR()
-// Therefore: IN + OUT for Enpoints 0,1,2,3 is NOT possible here!
-// -----------------------------------
-// Endpoint 0 IN + OUT single = 8 byte
-// Endpoint 1 IN + --- single = 8 byte (4 byte unused)
-// Endpoint 2 -- + OUT double = 8 byte
-// Endpoint 3 IN + --- single = 8 byte (4 byte unused)
-// Endpoint 4 -- + OUT double = 8 byte
-// Endpoint 5 IN + --- single = 8 byte (4 byte unused)
-// Endpoint 6 -- + OUT double = 8 byte
-// Total:                      56 byte
-#define MAX_BTABLE_SIZE        56
-
 // ----- Globals
-extern eUserFlags            GLB_UserFlags[CHANNEL_COUNT];
 extern bool                  GLB_ProtoExt;
-extern USBD_HandleTypeDef    USB_Handle;
-extern PCD_HandleTypeDef     PCD_Handle;
 
 // ----- Constants
-// ATTENTION: Using the same endpoint number for IN and OUT (IN = 0x81 + OUT = 0x01) is not possible with double buffering.
-uint8_t EndpointsIN [] = { 0x81, 0x83, 0x85 };
-uint8_t EndpointsOUT[] = { 0x02, 0x04, 0x06 };
+// The endpoints of the CAN channels (in the configuration descriptor below)
+static const uint8_t EndpointsIN [] = { 0x81, 0x83, 0x85 };
 
 // ----- Variables
-// reverse lookup table endpoint --> channel
-uint8_t    EpToChannel[16] = {0};
-kDfuStatus DFU_Status      = {0};
-bool       Class_InitDone  = false;
+static uint8_t      EpToChannel[16] = {0}; // reverse lookup table endpoint number --> channel
+static kDfuStatus   DFU_Status      = {0};
+static uint8_t      CtlPort         = 0;   // the control request being answered (see usb_ctl_send())
+static tusb_control_request_t const* CtlRequest = NULL;
 
-// ----- Private Functions
-// These functions are all called over usb_core and usb_lowlevel from PCD_EP_ISR_Handler() interrupts
-uint8_t  USB_IRQ_Init       (uint8_t cfgidx);
-uint8_t  USB_IRQ_DeInit     (uint8_t cfgidx);
-uint8_t  USB_IRQ_Setup      (USBD_SetupReqTypedef *req);
-uint8_t  USB_IRQ_EP0_RxReady();
-uint8_t  USB_IRQ_DataIn     (uint8_t epnum);
-uint8_t  USB_IRQ_DataOut    (uint8_t epnum);
-// -------------
-void     USB_IRQ_Vendor_Request(USBD_SetupReqTypedef *req);
-bool     USB_IRQ_DFU_Request   (USBD_SetupReqTypedef *req);
-bool     USB_IRQ_CustomRequest (USBD_SetupReqTypedef *req);
-// -------------
-void     ResetDfuStatus();
-
-// WinUSB class callbacks structure
-USBD_ClassTypeDef USBD_ClassCallbacks =
-{
-    .Init              = USB_IRQ_Init,
-    .DeInit            = USB_IRQ_DeInit,
-    .Setup             = USB_IRQ_Setup,
-    .EP0_TxSent        = NULL,
-    .EP0_RxReady       = USB_IRQ_EP0_RxReady,
-    .DataIn            = USB_IRQ_DataIn,
-    .DataOut           = USB_IRQ_DataOut,
-    .SOF               = NULL,
-    .IsoINIncomplete   = NULL, // ISO endpoints not used
-    .IsoOUTIncomplete  = NULL, // ISO endpoints not used
-};
+static void ResetDfuStatus();
 
 // Device descriptor Candlelight
-__ALIGN_BEGIN uint8_t USBD_DeviceDesc[] __ALIGN_END =
+static const uint8_t USBD_DeviceDesc[] =
 {
     USB_LEN_DEV_DESC,                  // bLength = 18 byte
     USB_DESC_TYPE_DEVICE,              // bDescriptorType = Device Descriptor
@@ -119,11 +70,11 @@ __ALIGN_BEGIN uint8_t USBD_DeviceDesc[] __ALIGN_END =
     USBD_IDX_MFC_STR,                  // Index of manufacturer  string
     USBD_IDX_PRODUCT_STR,              // Index of product string
     USBD_IDX_SERIAL_STR,               // Index of serial number string
-    USBD_CONFIGURATIONS_COUNT          // bNumConfigurations
+    1                                  // bNumConfigurations
 };
 
 // Configuration Descriptor Candlelight
-__ALIGN_BEGIN uint8_t USBD_ConfigDescFS[] __ALIGN_END =
+static const uint8_t USBD_ConfigDescFS[] =
 {
     // ------ Configuration Descriptor ------
     // length = USB_LEN_CFG_DESC:
@@ -265,7 +216,7 @@ __ALIGN_BEGIN uint8_t USBD_ConfigDescFS[] __ALIGN_END =
 };
 
 //  Microsoft Compatible ID Feature Descriptor
-__ALIGN_BEGIN uint8_t USBD_MicrosoftFeatureDescr[] __ALIGN_END =
+static const uint8_t USBD_MicrosoftFeatureDescr[] =
 {
     // length = USB_LEN_FEATURE_DESC:
     LOBYTE(USB_LEN_MS_OS_TOT_DESC),   // length 0
@@ -322,7 +273,7 @@ __ALIGN_BEGIN uint8_t USBD_MicrosoftFeatureDescr[] __ALIGN_END =
 };
 
 // Microsoft Extended Properties Descriptor
-__ALIGN_BEGIN uint8_t USBD_MicrosoftExtPropertyDescr[] __ALIGN_END =
+static const uint8_t USBD_MicrosoftExtPropertyDescr[] =
 {
     0x92, 0x00, 0x00, 0x00, // length
     0x00, 0x01,             // version 1.0
@@ -369,138 +320,115 @@ __ALIGN_BEGIN uint8_t USBD_MicrosoftExtPropertyDescr[] __ALIGN_END =
     0x00, 0x00, 0x00, 0x00
 };
 
+
 // =========================================================================================================
+// Descriptors (TinyUSB callbacks)
 
-// Configue Packet Memory Area (PMA) for all endpoints
-// Called from USBD_LL_Init() during initialization
-USBD_StatusTypeDef USBD_ConfigureEndpoints()
+uint8_t const* tud_descriptor_device_cb()
 {
-    uint32_t addr = MAX_BTABLE_SIZE;
+    return USBD_DeviceDesc;
+}
 
-    if (!USBD_LL_ConfigurePMA(0x00, false, &addr, USB_MAX_EP0_SIZE) || // EP 0 OUT
-        !USBD_LL_ConfigurePMA(0x80, false, &addr, USB_MAX_EP0_SIZE))   // EP 0 IN
-        return USBD_FAIL; // PMA buffer overflow
+uint8_t const* tud_descriptor_configuration_cb(uint8_t index)
+{
+    (void)index;
+    return USBD_ConfigDescFS;
+}
 
-    for (uint8_t C=0; C<CANDLE_INRERFACE_COUNT; C++)
+uint8_t usb_class_interface_count()
+{
+    return USBD_INTERFACES_COUNT;
+}
+
+// Class-specific strings: interface names and the Microsoft OS string descriptor
+const char* usb_class_string(uint8_t index)
+{
+    switch (index)
     {
-        if (!USBD_LL_ConfigurePMA(EndpointsIN [C], false, &addr, EP_DATA_PACKET_SIZE) || // EP 1,3,5 IN
-            !USBD_LL_ConfigurePMA(EndpointsOUT[C], true,  &addr, EP_DATA_PACKET_SIZE))   // EP 2,4,6 OUT, double buffered
-            return USBD_FAIL; // PMA buffer overflow
+        // The interface name is important: Windows displays it while the driver is installed.
+        // Do not display an abbreviation like "gs_usb" that an ordinary computer user will not understand.
+#if CANDLE_INRERFACE_COUNT > 1
+        case CANDLE_INTERFACE_STR_1_IDX: return "CAN FD Interface 1";
+        case CANDLE_INTERFACE_STR_2_IDX: return "CAN FD Interface 2";
+        case CANDLE_INTERFACE_STR_3_IDX: return "CAN FD Interface 3";
+#else
+        case CANDLE_INTERFACE_STR_1_IDX: return "CAN FD Interface";
+#endif
+        case FIRMW_UPDATE_STR_IDX:       return "Firmware Update Interface";
+
+        // Microsoft OS String Descriptor: "MSFT100" + the vendor code (0x20 = ' ') with which Windows
+        // then asks for the Microsoft OS feature descriptors (see USB_CustomRequest()).
+        case 0xEE:                       return "MSFT100 ";
+        default:                         return NULL;
     }
-    return USBD_OK;
 }
 
 // =========================================================================================================
+// Control requests
 
-// interrupt callback
-uint8_t USB_IRQ_Init(uint8_t cfgidx)
+// Answers the control request being handled with data (IN) or provides the buffer for its data (OUT).
+// Called by control.c during the SETUP stage. The buffer must stay valid until the transfer has
+// finished: TinyUSB sends and receives it 64 bytes at a time. A request without data is acknowledged.
+void usb_ctl_send(void* data, uint16_t len)
 {
-    Class_InitDone = true;
-    ResetDfuStatus();
-
-    for (uint8_t C=0; C<CANDLE_INRERFACE_COUNT; C++)
-    {
-        buf_class* inst = buf_get_instance(C);
-        inst->TxBusy = false;
-
-        // fill reverse lookup table: endpoint --> channel
-        EpToChannel[EndpointsIN [C] & 0xF] = C; // 0x81 --> 0, 0x83 --> 1, 0x85 --> 2
-        EpToChannel[EndpointsOUT[C] & 0xF] = C; // 0x02 --> 0, 0x04 --> 1, 0x06 --> 2
-
-        USBD_LL_OpenEP(EndpointsIN [C], USBD_EP_TYPE_BULK, EP_DATA_PACKET_SIZE);
-        USBD_LL_OpenEP(EndpointsOUT[C], USBD_EP_TYPE_BULK, EP_DATA_PACKET_SIZE);
-
-        // pass the buffer from_host_buf to the HAL to store USB OUT data
-        USBD_StatusTypeDef status = USBD_LL_PrepareReceive(EndpointsOUT[C], inst->from_host_buf, sizeof(inst->from_host_buf));
-        if (status != USBD_OK)
-            return status;
-    }
-
-    return USBD_OK;
+    tud_control_xfer(CtlPort, CtlRequest, data, len);
 }
 
-// interrupt callback
-uint8_t USB_IRQ_DeInit(uint8_t cfgidx)
+void usb_ctl_receive(void* buf, uint16_t len)
 {
-    if (Class_InitDone)
+    if (len == 0) tud_control_status(CtlPort, CtlRequest);
+    else          tud_control_xfer  (CtlPort, CtlRequest, buf, len);
+}
+
+// Handle Microsoft OS requests (required for automatic driver installation on Windows).
+// Windows sends an interface request, but for testing with WinUSB it is required that also a device request is answered the same way.
+// For details see docs/candlelight-protocol.md (Windows driver installation)
+// return true if request was handled
+static bool USB_CustomRequest(tusb_control_request_t const* req)
+{
+    if (req->bRequest != USBD_MS_OS_VENDOR_CODE || req->wValue >= USBD_INTERFACES_COUNT)
+        return false;
+
+    uint8_t recipient = req->bmRequestType & USB_REQ_RECIPIENT_MASK;
+    if (recipient != USB_REQ_RECIPIENT_DEVICE && recipient != USB_REQ_RECIPIENT_INTERFACE)
+        return false;
+
+    switch (req->wIndex) // wIndex = requested descriptor type
     {
-        for (uint8_t C=0; C<CANDLE_INRERFACE_COUNT; C++)
+        case 4: // Microsoft OS Feature Request
+            usb_ctl_send((void*)USBD_MicrosoftFeatureDescr, MIN(sizeof(USBD_MicrosoftFeatureDescr), req->wLength));
+            return true;
+
+        case 5: // Microsoft OS Extended Properties Request
         {
-            USBD_LL_CloseEP(EndpointsIN [C]);
-            USBD_LL_CloseEP(EndpointsOUT[C]);
+            // IMPORTANT: In the legacy firmware it was wrong to return only a GUID for interface 0.
+            // If no GUID is returned for the DFU interface, Windows will not install the WinUSB driver
+            // and the Firmware Updater cannot switch the CANable into DFU mode!
+            // for Candlelight     interface return GUID "{c15b4308-04d3-11e6-b3ea-6057189e6443}"
+            // for Firmware Update interface return GUID "{c25b4308-04d3-11e6-b3ea-6057189e6443}"
+            static uint8_t buf[sizeof(USBD_MicrosoftExtPropertyDescr)];
+            memcpy(buf, USBD_MicrosoftExtPropertyDescr, sizeof(buf));
+            if (req->wValue == FIRMW_UPDATE_INTERFACE)
+                buf[70] = '2';
+
+            usb_ctl_send(buf, MIN(sizeof(buf), req->wLength));
+            return true;
         }
-        Class_InitDone = false;
     }
-    return USBD_OK;
+    return false;
 }
 
-// interrupt callback
-// A SETUP request has been received
-// This callback is called from USBD_StdDevReq() in usb_ctrlreq.c and the return value is ignored.
-uint8_t USB_IRQ_Setup(USBD_SetupReqTypedef *req)
-{
-    // ATTENTION: USBD_CtlSendData() does not work with a local buffer on the stack --> define as static!
-    static uint8_t ifalt = 0;
-
-    switch (req->bRequestType & USB_REQ_TYPE_MASK)
-    {
-        case USB_REQ_TYPE_CLASS:
-        case USB_REQ_TYPE_VENDOR:
-            USB_IRQ_Vendor_Request(req);
-            break;
-
-        case USB_REQ_TYPE_STANDARD:
-            switch (req->bRequest)
-            {
-                case USB_REQ_GET_INTERFACE:
-                    USBD_CtlSendData(&ifalt, 1);
-                    break;
-            }
-            break;
-    }
-    return USBD_OK; // ignored
-}
-
-// called from inside an interrupt callback
-// First stage of vendor SETUP requests
-// See "USB Tutorial.chm" in subfolder "Documentation"
-void USB_IRQ_Vendor_Request(USBD_SetupReqTypedef *req)
-{
-    // wIndex = interface number
-    if (req->wIndex == FIRMW_UPDATE_INTERFACE)
-    {
-        if (USB_IRQ_DFU_Request(req))
-            return; // success
-    }
-    else
-    {
-        if (control_setup_request(req))
-            return; // success
-    }
-    USBD_CtlError(0); // stall endpoint 0
-}
-
-// interrupt callback
-// Second stage of SETUP requests with OUT data
-// This callback is called from USBD_LL_DataOutStage() in usb_core.c and the return value is ignored.
-// IMPORTANT: Read comment of control_setup_OUT_data() !!!
-uint8_t USB_IRQ_EP0_RxReady()
-{
-    control_setup_OUT_data();
-    return USBD_OK; // ignored
-}
-
-// called from inside an interrupt callback
 // request has destination to interface 1 (firmware update)
-bool USB_IRQ_DFU_Request(USBD_SetupReqTypedef *req)
+static bool USB_DFU_Request(tusb_control_request_t const* req)
 {
-    if ((req->bRequestType & USB_REQ_RECIPIENT_MASK) != USB_REQ_RECIPIENT_INTERFACE ||
-        (req->bRequestType & USB_REQ_TYPE_MASK)      != USB_REQ_TYPE_CLASS)
+    if ((req->bmRequestType & USB_REQ_RECIPIENT_MASK) != USB_REQ_RECIPIENT_INTERFACE ||
+        (req->bmRequestType & USB_REQ_TYPE_MASK)      != USB_REQ_TYPE_CLASS)
         return false; // stall endpoint 0
 
     switch (req->bRequest)
     {
         case DFU_RequDetach:
+        {
             ResetDfuStatus();
 
             // Enter DFU mode with a delay of 300 ms
@@ -520,14 +448,16 @@ bool USB_IRQ_DFU_Request(USBD_SetupReqTypedef *req)
                     DFU_Status.StringIdx = e_Feedback; // use the byte StringIdx to transfer the feedback code.
                     break;
             }
+            usb_ctl_receive(NULL, 0); // acknowledge
             return true;
-
+        }
         case DFU_RequGetStatus:
-            USBD_CtlSendData((uint8_t*)&DFU_Status, sizeof(DFU_Status));
+            usb_ctl_send(&DFU_Status, MIN(sizeof(DFU_Status), req->wLength));
             return true;
 
         case DFU_RequClearStatus:
             ResetDfuStatus();
+            usb_ctl_receive(NULL, 0); // acknowledge
             return true;
 
         default:
@@ -536,119 +466,184 @@ bool USB_IRQ_DFU_Request(USBD_SetupReqTypedef *req)
 }
 
 // Initialize the default response to DFU_RequGetStatus
-void ResetDfuStatus()
+static void ResetDfuStatus()
 {
     DFU_Status.Status    = DfuStatus_OK;     // no error
     DFU_Status.State     = DfuState_AppIdle; // in application mode and idle
     DFU_Status.StringIdx = 0xFF;             // invalid value -> no string or feedback code available
 }
 
-// interrupt callback
-// host data has arrived on the USB OUT endpoint (0x02, 0x04, 0x06)
-uint8_t USB_IRQ_DataOut(uint8_t epnum)
+// All vendor and class requests of the Candlelight and DFU interfaces (and vendor requests to the device).
+// stage SETUP: answer with usb_ctl_send() / provide a buffer with usb_ctl_receive(), or return false to stall.
+// stage DATA:  the OUT data of a request has arrived in that buffer.
+// IMPORTANT: Read comment of control_setup_OUT_data() !!!
+static bool USB_ControlRequest(uint8_t rhport, uint8_t stage, tusb_control_request_t const* req)
 {
-    uint8_t channel = EpToChannel[epnum & 0xF]; // epnum = 0x02 --> channel 0, 0x04 --> 1, 0x06 --> 2
-    buf_class* usb_buf = buf_get_instance(channel);
+    if (stage == CONTROL_STAGE_DATA)
+    {
+        uint8_t type = req->bmRequestType & USB_REQ_TYPE_MASK;
+        if ((req->bmRequestType & USB_REQ_DIRECTION_MASK) == USB_REQ_DIRECTION_OUT &&
+            (type == USB_REQ_TYPE_VENDOR || type == USB_REQ_TYPE_CLASS) && req->wIndex != FIRMW_UPDATE_INTERFACE)
+        {
+            control_setup_OUT_data();
+        }
+        return true;
+    }
+    if (stage != CONTROL_STAGE_SETUP)
+        return true; // status stage: nothing to do
 
-    // Legacy routes all traffic though interface 0
-    if (!GLB_ProtoExt)
-        channel = 0;
+    CtlPort    = rhport;
+    CtlRequest = req;
 
-    buf_store_can_frame_blob(channel, usb_buf->from_host_buf);
+    if (USB_CustomRequest(req))
+        return true;
 
-    // pass the buffer from_host_buf to the HAL for the next frame to receive
-    USBD_LL_PrepareReceive(epnum, usb_buf->from_host_buf, sizeof(usb_buf->from_host_buf));
-    return USBD_OK; // ignored
+    // wIndex = interface number
+    if (req->wIndex == FIRMW_UPDATE_INTERFACE)
+        return USB_DFU_Request(req);
+
+    return control_setup_request(req); // false --> stall endpoint 0
 }
 
-// interrupt callback
-// get a Unicode string for the given string index that comes from the descriptors
-uint8_t* USBD_GetUserStringDescr(uint8_t index, uint16_t *length)
+// TinyUSB: every vendor request (Candlelight requests, Microsoft OS descriptors)
+bool tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_t const* request)
 {
-    switch (index)
-    {
-        case CANDLE_INTERFACE_STR_1_IDX:
-        case CANDLE_INTERFACE_STR_2_IDX:
-        case CANDLE_INTERFACE_STR_3_IDX:
-        {
-            // The interface name is important: Windows displays it while the driver is installed.
-            // Do not display a stupid abbreviation like "gs_usb" that an ordinary computer user will not understand.
-#if CANDLE_INRERFACE_COUNT > 1
-            uint8_t* unicode = USBD_GetStringDescr("CAN FD Interface x", length);
-            unicode[36] = '1' + index - CANDLE_INTERFACE_STR_1_IDX; // replace the 'x' with '1', '2', '3'
-            return unicode;
-#else
-            return USBD_GetStringDescr("CAN FD Interface", length);
-#endif
-        }
-        // This name is important: Windows displays it while the driver is installed.
-        case FIRMW_UPDATE_STR_IDX:
-            return USBD_GetStringDescr("Firmware Update Interface", length);
-
-        case 0xEE: // Microsoft OS String Descriptor Request --> return "MSFT100" + Vendor Code
-        {
-            uint8_t* unicode = USBD_GetStringDescr("MSFT100x", length);
-            unicode[16] = USBD_MS_OS_VENDOR_CODE; // replace the 'x' with the vendor code
-            return unicode;
-        }
-        default:
-            return NULL;
-    }
+    return USB_ControlRequest(rhport, stage, request);
 }
 
 // =========================================================================================================
+// Class driver: the Candlelight interfaces and the DFU run-time interface
 
-// Called from interrupt handler PCD_EP_ISR_Handler --> HAL_PCD_SetupStageCallback
-// return true if request was handled
-bool USBD_SetupStageRequest()
+static void USB_Reset(uint8_t rhport)
 {
-    USBD_ParseSetupRequest(&USB_Handle.request, (uint8_t*)PCD_Handle.Setup);
-
-    switch (USB_Handle.request.bRequestType & USB_REQ_RECIPIENT_MASK)
+    (void)rhport;
+    for (uint8_t C=0; C<CANDLE_INRERFACE_COUNT; C++)
     {
-        case USB_REQ_RECIPIENT_DEVICE:    // device request
-        case USB_REQ_RECIPIENT_INTERFACE: // interface request
-            return USB_IRQ_CustomRequest(&USB_Handle.request);
-        default:
-            return false;
+        buf_class* inst = buf_get_instance(C);
+        inst->TxBusy  = false;
+        inst->SendZLP = false;
     }
+    ResetDfuStatus();
 }
 
-// Called from interrupt handler
-// Handle Microsoft OS SETUP requests (required for automatic driver installation on Windows)
-// Windows sends an interface request, but for testing with WinUSB it is required that also a device request is answered the same way.
-// For details see docs/candlelight-protocol.md (Windows driver installation)
-// return true if request was handled
-bool USB_IRQ_CustomRequest(USBD_SetupReqTypedef *req)
+// The host has chosen the configuration: claim our interfaces and open their endpoints.
+// Returns the length of the descriptors used, 0 if the interface is not ours.
+static uint16_t USB_Open(uint8_t rhport, tusb_desc_interface_t const* itf, uint16_t max_len)
 {
-    if (req->bRequest != USBD_MS_OS_VENDOR_CODE || req->wValue >= USBD_INTERFACES_COUNT)
-        return false;
-
-    switch (req->wIndex) // wIndex = requested descriptor type
+    if (itf->bInterfaceClass == 0xFE && itf->bInterfaceSubClass == 0x01) // DFU run-time
     {
-        case 4: // Microsoft OS Feature Request
-            USBD_CtlSendData(USBD_MicrosoftFeatureDescr, MIN(sizeof(USBD_MicrosoftFeatureDescr), req->wLength));
-            return true;
+        uint16_t len = USB_LEN_IF_DESC + USB_LEN_DFU_DESC;
+        return len <= max_len ? len : 0;
+    }
 
-        case 5: // Microsoft OS Extended Properties Request
+    if (itf->bInterfaceClass != 0xFF || itf->bNumEndpoints != 2) // Candlelight (vendor specific)
+        return 0;
+
+    uint16_t len = USB_LEN_IF_DESC + 2 * USB_LEN_EP_DESC;
+    if (len > max_len)
+        return 0;
+
+    // interface 0 = channel 0, interface 1 = DFU, interfaces 2, 3 = channels 1, 2
+    uint8_t channel = itf->bInterfaceNumber == 0 ? 0 : itf->bInterfaceNumber - 1;
+    if (channel >= CANDLE_INRERFACE_COUNT)
+        return 0;
+
+    uint8_t ep_out, ep_in;
+    if (!usbd_open_edpt_pair(rhport, (uint8_t const*)itf + USB_LEN_IF_DESC, 2, TUSB_XFER_BULK, &ep_out, &ep_in))
+        return 0;
+
+    // fill reverse lookup table: endpoint --> channel
+    EpToChannel[ep_in  & 0xF] = channel; // 0x81 --> 0, 0x83 --> 1, 0x85 --> 2
+    EpToChannel[ep_out & 0xF] = channel; // 0x02 --> 0, 0x04 --> 1, 0x06 --> 2
+
+    buf_class* inst = buf_get_instance(channel);
+    inst->TxBusy  = false;
+    inst->SendZLP = false;
+
+    // receive the first frame from the host into from_host_buf
+    usbd_edpt_xfer(rhport, ep_out, inst->from_host_buf, sizeof(inst->from_host_buf), false);
+    return len;
+}
+
+// Class requests to the interfaces (DFU, and Candlelight requests sent as class requests)
+static bool USB_ClassControl(uint8_t rhport, uint8_t stage, tusb_control_request_t const* req)
+{
+    // standard requests (GET_INTERFACE, SET_INTERFACE) are answered by TinyUSB
+    if ((req->bmRequestType & USB_REQ_TYPE_MASK) == USB_REQ_TYPE_STANDARD)
+        return false;
+    return USB_ControlRequest(rhport, stage, req);
+}
+
+// A transfer on a Candlelight endpoint has finished. Called in the USB interrupt (xfer_isr), as the
+// ST stack did, and the next OUT transfer must start right here: the OUT endpoints are double-buffered
+// (CFG_TUD_FSDEV_DOUBLE_BUFFERED_BULK_OUT, local TinyUSB patch), so the hardware may already hold the
+// first packet of the next frame, and the driver processes it as soon as this returns.
+// buf_store_can_frame_blob() is written for interrupt context.
+static bool USB_TransferDone(uint8_t rhport, uint8_t ep_addr, xfer_result_t result, uint32_t xferred_bytes)
+{
+    (void)result;
+    (void)xferred_bytes;
+    uint8_t channel = EpToChannel[ep_addr & 0xF];
+    buf_class* usb_buf = buf_get_instance(channel);
+
+    if (tu_edpt_dir(ep_addr) == TUSB_DIR_OUT)
+    {
+        // host data has arrived on the USB OUT endpoint (0x02, 0x04, 0x06)
+        // Legacy routes all traffic though interface 0
+        buf_store_can_frame_blob(GLB_ProtoExt ? channel : 0, usb_buf->from_host_buf);
+
+        // receive the next frame
+        usbd_edpt_xfer(rhport, ep_addr, usb_buf->from_host_buf, sizeof(usb_buf->from_host_buf), true);
+    }
+    else
+    {
+        // The data from USBD_SendInDataToHost() has been sent to the host on the IN endpoint (0x81, 0x83, 0x85)
+        // After sending a multiple of 64 bytes a zero length packet (ZLP) must follow, otherwise the host
+        // would wait for more data. (This was missing in the legacy firmware.)
+        if (usb_buf->SendZLP)
         {
-            // IMPORTANT: In the legacy firmware it was wrong to return only a GUID for interface 0.
-            // If no GUID is returned for the DFU interface, Windows will not install the WinUSB driver
-            // and the Firmware Updater cannot switch the CANable into DFU mode!
-            // for Candlelight     interface return GUID "{c15b4308-04d3-11e6-b3ea-6057189e6443}"
-            // for Firmware Update interface return GUID "{c25b4308-04d3-11e6-b3ea-6057189e6443}"
-
-            // ATTENTION: USBD_CtlSendData() does not work with a local buffer on the stack --> get 512 byte string buffer at fix address
-            uint8_t* buf = USBD_GetStringDescr(NULL, NULL);
-            memcpy(buf, USBD_MicrosoftExtPropertyDescr, sizeof(USBD_MicrosoftExtPropertyDescr));
-            if (req->wValue == FIRMW_UPDATE_INTERFACE)
-                buf[70] = '2';
-
-            USBD_CtlSendData(buf, MIN(sizeof(USBD_MicrosoftExtPropertyDescr), req->wLength));
-            return true;
+            usb_buf->SendZLP = false;
+            usbd_edpt_xfer(rhport, ep_addr, NULL, 0, true);
+        }
+        else
+        {
+            usb_buf->TxBusy = false;
         }
     }
-    return false;
+    return true;
+}
+
+// not used: xfer_isr handles every transfer
+static bool USB_TransferTask(uint8_t rhport, uint8_t ep_addr, xfer_result_t result, uint32_t xferred_bytes)
+{
+    (void)rhport;
+    (void)ep_addr;
+    (void)result;
+    (void)xferred_bytes;
+    return true;
+}
+
+static void USB_ClassInit()   {}
+static bool USB_ClassDeinit() { return true; }
+
+static const usbd_class_driver_t Candle_Driver =
+{
+    .name            = "Candlelight",
+    .init            = USB_ClassInit,
+    .deinit          = USB_ClassDeinit,
+    .reset           = USB_Reset,
+    .open            = USB_Open,
+    .control_xfer_cb = USB_ClassControl,
+    .xfer_cb         = USB_TransferTask,
+    .xfer_isr        = USB_TransferDone,
+    .sof             = NULL,
+};
+
+// TinyUSB: our class driver
+usbd_class_driver_t const* usbd_app_driver_get_cb(uint8_t* driver_count)
+{
+    *driver_count = 1;
+    return &Candle_Driver;
 }
 
 // ==================================== IN Transfer ==========================================
@@ -661,43 +656,23 @@ void USBD_SendInDataToHost(uint8_t channel, uint8_t* buf, uint16_t len)
     if (!GLB_ProtoExt)
         channel = 0;
 
+    if (!tud_mounted())
+        return; // no host: the data is dropped
+
     buf_class* usb_buf = buf_get_instance(channel);
     usb_buf->TxBusy  = true;
     usb_buf->SendZLP = len > 0 && (len % EP_DATA_PACKET_SIZE) == 0;
 
     // IMPORTANT:
-    // USBD_LL_Transmit does not copy the frame data to another buffer.
-    // The HAL needs a pointer to a buffer that stays unchanged until all data has been sent: buf_class.to_host_buf
-    // If the data exceeds the USB endpoint maximum packet size (64 byte), it will be sent in multiple USB packets.
-    USBD_LL_Transmit(EndpointsIN[channel], buf, len);
-}
-
-// interrupt callback
-// The data from USBD_SendInDataToHost() has been sent to the host on the IN endpoint (0x81, 0x83, 0x85)
-uint8_t USB_IRQ_DataIn(uint8_t epnum)
-{
-    uint8_t channel = EpToChannel[epnum & 0xF]; // epnum = 0x81 --> channel 0, 0x83 --> 1, 0x85 --> 2
-    buf_class* usb_buf = buf_get_instance(channel);
-
-    // This important code was missing in the legacy firmware. (fixed in CANable 2.5)
-    // After sending exactly 64 bytes a zero length packet (ZLP) must follow.
-    // Read "Excellent USB Tutorial.chm" in subfolder "Documentation"
-    if (usb_buf->SendZLP)
+    // The transfer does not copy the data: buf_class.to_host_buf must stay unchanged until it has been sent.
+    // Data longer than 64 bytes is sent in several USB packets.
+    // interrupts off: the USB interrupt starts transfers on the other endpoints
+    system_disable_irq();
+    bool started = usbd_edpt_xfer(0, EndpointsIN[channel], buf, len, false);
+    system_enable_irq();
+    if (!started)
     {
+        usb_buf->TxBusy  = false;
         usb_buf->SendZLP = false;
-
-        // Send ZLP
-        // A ZLP is a USB packet that contains no data payload. It's length is zero.
-        // ZLP's are important to signal the end of a data transfer when the last packet sent
-        // is exactly the maximum packet size (EP_DATA_PACKET_SIZE).
-        // Otherwise, if the last packet in a transfer is exactly wMaxPacketSize, the host could not know if more data will follow.
-        // If the ZLP is missing the host will expect another packet to come. To test this send a debug message with 62 characters.
-        USBD_LL_Transmit(epnum, NULL, 0);
     }
-    else
-    {
-        usb_buf->TxBusy = false;
-    }
-    return USBD_OK;
 }
-

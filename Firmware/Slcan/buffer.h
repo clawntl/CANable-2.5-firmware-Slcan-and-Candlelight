@@ -2,7 +2,7 @@
     The MIT License
     Copyright (c) 2025 ElmueSoft / Nakanishi Kiyomaro / Normadotcom
     Modified by the CAN Bench contributors (2026): as modified, this file is licensed under the
-    AGPL-3.0-or-later with an additional permission for ST's USB library (see LICENSES.md).
+    AGPL-3.0-or-later (see LICENSES.md).
     https://netcult.ch/elmue/CANable Firmware Update
 */
 
@@ -13,10 +13,6 @@
 // Maximum command buffer len (z/Z plus frame 138 plus timestamp 8 plus ESI plus \r plus some padding
 #define SLCAN_MTU (1 + 138 + 8 + 1 + 1 + 16) 
 
-// CDC receive buffering
-#define BUF_CDC_RX_NUM_BUFS    8
-#define BUF_CDC_RX_BUF_SIZE    CDC_DATA_FS_MAX_PACKET_SIZE // = 64 Size of RX buffer item
-
 // CDC transmit buffering (packets + debug messages)
 #define BUF_CDC_TX_NUM_BUFS    3
 #define BUF_CDC_TX_BUF_SIZE    4096 // Set to 64 * 64 for max single packet size
@@ -25,16 +21,8 @@
 #define BUF_CAN_TXQUEUE_LEN    64   // Number of buffers allocated
 #define CAN_MAX_DATALEN        64   // CAN maximum data length. Must be 64 for canfd.
 
-// Receive buffering: circular buffer FIFO
-// buf_cdc_rx is written in the interrupt handler CDC_Receive_FS() where ASCII characters are received
-// when a Crarriage Return is found they are passed to control_parse_command()
-typedef struct 
-{
-	char     data  [BUF_CDC_RX_NUM_BUFS][BUF_CDC_RX_BUF_SIZE];
-	uint32_t msglen[BUF_CDC_RX_NUM_BUFS];
-	uint32_t head;
-	uint32_t tail;
-} cdc_rx_buf;
+// Receiving: the characters from the host are read from TinyUSB's CDC FIFO in buf_process();
+// when a Carriage Return is found they are passed to control_parse_command()
 
 // Transmit buffering: triple buffers
 // buf_cdc_tx is written in buf_enqueue_cdc() when the firmware sends ASCII characters to the host

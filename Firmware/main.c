@@ -2,7 +2,7 @@
     The MIT License
     Copyright (c) 2025 ElmueSoft / Nakanishi Kiyomaro / Normadotcom
     Modified by the CAN Bench contributors (2026): as modified, this file is licensed under the
-    AGPL-3.0-or-later with an additional permission for ST's USB library (see LICENSES.md).
+    AGPL-3.0-or-later (see LICENSES.md).
     https://netcult.ch/elmue/CANable Firmware Update
 */
 
@@ -14,9 +14,7 @@
 #include "system.h"
 #include "utils.h"
 #include "buffer.h"
-#include "usb_def.h"
-#include "usb_lowlevel.h"
-#include "usb_core.h"
+#include "usb_device.h"
 
 uint32_t tick_last   = 0;
 bool     usb_suspend = false;
@@ -26,7 +24,7 @@ int main(void)
 {
     if (!system_init() || // init HAL and configure system clock
         !led_init()    || // turn ON Rx + Tx LED
-        !USBD_Init())
+        !usb_init())
     {
         // if System or USB initialization fails --> Rx + Tx LED are permanently ON
         while (true) {}
@@ -40,8 +38,10 @@ int main(void)
     // This loop runs eternally approx 100 times in one millisecond (on STM32G431)
     uint8_t channel = 0;    
     while (true)
-    {       
-        if (HAL_PCD_Is_Suspended()) // computer is in sleep mode (USB off)
+    {
+        usb_task(); // USB events, control requests and finished transfers (TinyUSB)
+
+        if (usb_is_suspended()) // computer is in sleep mode (USB off)
         {
             led_power_down(); // only the power LED is on
             usb_suspend = true;
@@ -64,6 +64,7 @@ int main(void)
         led_process    (channel, tick_now);
         buf_process    (channel, tick_now);
         can_process    (channel, tick_now);
+        usb_task(); // again after the CAN work: finished USB transfers wait at most half a pass
         
         if (tick_now - tick_last >= 100)
         {

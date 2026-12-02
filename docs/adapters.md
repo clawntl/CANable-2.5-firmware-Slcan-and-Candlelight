@@ -65,7 +65,8 @@ Inexpensive, isolated, has a BOOT button and a correct hardware design. A good d
 
 ### WeAct Studio USB2CANFD v1
 
-Small (4 × 2 cm), STM32G0B1 with a 60 MHz CAN clock. [Schematic](images/adapters/schematic-weactstudio-usb2canfd-v1.pdf).
+Small (4 × 2 cm), STM32G0B1 with a 60 MHz CAN clock; slower than the STM32G4 boards
+([measurements](firmware-development.md#testing)). [Schematic](images/adapters/schematic-weactstudio-usb2canfd-v1.pdf).
 It ships with the vendor's own update program in flash instead of using the processor's
 bootloader: the BOOT0 pin is disabled and the flash is read- and write-protected, so the adapter
 cannot be put into DFU mode and flashed like the others. To use this firmware you have to remove the

@@ -2,14 +2,14 @@
     The MIT License
     Copyright (c) 2025 ElmueSoft / Nakanishi Kiyomaro / Normadotcom
     Modified by the CAN Bench contributors (2026): as modified, this file is licensed under the
-    AGPL-3.0-or-later with an additional permission for ST's USB library (see LICENSES.md).
+    AGPL-3.0-or-later (see LICENSES.md).
     https://netcult.ch/elmue/CANable Firmware Update
 */
 
 #pragma once
 
 #include "settings.h"
-#include "usb_def.h"
+#include "usb_device.h"
 
 // The USB SETUP transfer is limited to 4096 bytes
 // The SLCAN buffer also has it's limits.

@@ -102,6 +102,10 @@ What each error means: [CAN bus guide](can-bus-guide.md#bus-errors).
 
 ## Frames get lost at high traffic
 
+- **Rx failed / Tx failed**: frames (or confirmations) arrived faster than the firmware could take them from
+  the CAN controller, which holds only three of each. Short frames at full bus load are the hardest case, most
+  of all on the STM32G0B1. Update the firmware, set host filters, or use Candlelight or an STM32G4 adapter.
+  A lost confirmation could also end in a false *Tx timeout* in firmware v26.12.01.
 - **USB IN overflow**: the bus carries more than USB full speed can deliver. Use the Candlelight
   firmware in extended mode with blobs, set host filters, or give each busy bus its own adapter.
 - **Tx buffer overflow**: your program sends faster than the bus takes frames. Wait for transmit
