@@ -173,7 +173,8 @@ impl Report {
                         let change = if bv.abs() > 1e-9 { format!("{:+.0} %", (cv - bv) / bv * 100.0) } else { String::new() };
                         (format!("{bv:.1} {unit}"), format!("{cv:.1} {unit}"), change)
                     }
-                    (Some((bv, unit, lower)), Some((cv, _, _))) => {
+                    // a failed test's speed means nothing: show FAIL instead
+                    (Some((bv, unit, lower)), Some((cv, _, _))) if cc.status != Status::Fail && bc.is_some_and(|x| x.status != Status::Fail) => {
                         let change = if bv.abs() > 1e-9 { (cv - bv) / bv * 100.0 } else { 0.0 };
                         // times (ms) vary from run to run: flag only clear differences
                         let worse = if unit == "ms" {
@@ -240,7 +241,7 @@ impl Report {
 /// Several runs of the same comparison in one table: speeds of every run and their average, then every failed check.
 pub fn summary(reports: &[Report]) -> String {
     let mut s = String::from("# CANable hardware test: summary\n\n");
-    for n in reports.first().map(|r| r.notes.as_slice()).unwrap_or(&[]) {
+    for n in reports.first().map(|r| r.notes.as_slice()).unwrap_or(&[]).iter().filter(|n| !n.starts_with("Tested first")) {
         let _ = writeln!(s, "- {n}");
     }
     let fails: usize = reports.iter().map(Report::total_failures).sum();
@@ -254,20 +255,28 @@ pub fn summary(reports: &[Report]) -> String {
             rows.push(row);
         }
     }
-    let values = |kind: &str, name: &str, base: bool| -> Vec<f64> {
+    // one value per run; None: the test failed, so its speed means nothing
+    let values = |kind: &str, name: &str, base: bool| -> Vec<Option<f64>> {
         let of = reports.iter().flat_map(|r| &r.runs).filter(|r| r.baseline == base && r.kind == kind);
-        of.filter_map(|r| r.get(name)).filter_map(|c| c.metric).map(|m| m.0).collect()
+        of.filter_map(|r| r.get(name)).map(|c| c.metric.filter(|_| c.status != Status::Fail).map(|m| m.0)).collect()
     };
-    let average = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
-    let cell = |v: &[f64]| {
-        let each: Vec<String> = v.iter().map(|x| format!("{x:.0}")).collect();
-        if v.is_empty() { "not measured".into() } else { format!("**{:.0}** ({})", average(v), each.join(", ")) }
+    let average = |v: &[Option<f64>]| {
+        let ok: Vec<f64> = v.iter().flatten().copied().collect();
+        (!ok.is_empty()).then(|| ok.iter().sum::<f64>() / ok.len() as f64)
     };
-    let _ = writeln!(s, "## Speed\n\nFrames/s: average (each run). Lost frames are listed under the failed checks.\n");
+    let cell = |v: &[Option<f64>]| {
+        let each: Vec<String> = v.iter().map(|x| x.map_or("failed".into(), |x| format!("{x:.0}"))).collect();
+        let avg = average(v).map_or("–".into(), |a| format!("{a:.0}"));
+        if v.is_empty() { "not measured".into() } else { format!("**{avg}** ({})", each.join(", ")) }
+    };
+    let _ = writeln!(s, "## Speed\n\nFrames/s: average (each run). A failed test, for example one that lost frames, is not counted: see the failed checks.\n");
     let _ = writeln!(s, "| Firmware | Test | Baseline | Candidate | Difference |\n|---|---|---|---|---|");
     for (kind, name) in &rows {
         let (b, c) = (values(kind, name, true), values(kind, name, false));
-        let diff = if b.is_empty() || c.is_empty() { "–".to_string() } else { format!("{:+.1} %", (average(&c) / average(&b) - 1.0) * 100.0) };
+        let diff = match (average(&b), average(&c)) {
+            (Some(b), Some(c)) => format!("{:+.1} %", (c / b - 1.0) * 100.0),
+            _ => "–".to_string(),
+        };
         let _ = writeln!(s, "| {kind} | {name} | {} | {} | {diff} |", cell(&b), cell(&c));
     }
 
@@ -370,9 +379,18 @@ mod tests {
             r
         };
         let md = summary(&[report(1000.0, Some(900.0)), report(2000.0, None)]);
-        assert!(md.contains("| Slcan | Throughput | **1500** (1000, 2000) | **900** (900) | -40.0 % |"), "{md}");
+        assert!(md.contains("| Slcan | Throughput | **1500** (1000, 2000) | **900** (900, failed) | -40.0 % |"), "{md}");
         assert!(md.contains("| 2 | candidate Slcan | Throughput | no answer |"), "{md}");
         assert!(md.contains("1 check(s) failed") && !md.contains("Enter DFU"), "{md}");
+        // a test that failed half-way has a value, but it is not a speed
+        let mut broken = report(1000.0, Some(5000.0));
+        broken.runs[1].checks[0].status = Status::Fail;
+        let md = summary(&[broken]);
+        assert!(md.contains("| Slcan | Throughput | **1000** (1000) | **–** (failed) | – |"), "{md}");
+        let mut broken = report(1000.0, Some(5000.0));
+        broken.runs[1].checks[0].status = Status::Fail;
+        let md = broken.markdown("t");
+        assert!(md.contains("| Throughput | PASS | FAIL | ⚠ differs |"), "{md}");
         assert!(summary(&[report(1.0, Some(1.0))]).contains("None."));
     }
 

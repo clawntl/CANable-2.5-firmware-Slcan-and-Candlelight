@@ -418,7 +418,17 @@ fn flash_step(run: &mut Run, key: &str, file: &files::FwFile, opts: &Opts) -> bo
             return false;
         }
     };
-    match adapter::enter_dfu(key, &prompt(opts.interactive)) {
+    let mut entered = adapter::enter_dfu(key, &prompt(opts.interactive));
+    if let Err(e) = &entered {
+        // the firmware that was on the adapter does not answer any more: a person can bring it back
+        run.add("Firmware before this one enters DFU mode", Status::Fail, e.clone());
+        if !ask_replug(key) {
+            run.add("Enter DFU mode", Status::Fail, "the adapter was not plugged in again within 10 minutes");
+            return false;
+        }
+        entered = adapter::enter_dfu(key, &prompt(opts.interactive));
+    }
+    match entered {
         Ok(t) => run.metric("Enter DFU mode", Status::Pass, t.as_secs_f64() * 1000.0, "ms", true, ""),
         Err(e) => {
             run.add("Enter DFU mode", Status::Fail, e);
@@ -442,6 +452,19 @@ fn flash_step(run: &mut Run, key: &str, file: &files::FwFile, opts: &Opts) -> bo
             false
         }
     }
+}
+
+/// The adapter hangs: waits until it has been unplugged and plugged in again.
+fn ask_replug(key: &str) -> bool {
+    let limit = Duration::from_secs(600);
+    print!("\x07");
+    println!("\n>>> The adapter does not answer. UNPLUG it and PLUG IT IN again; the tests then go on by themselves.");
+    println!(">>> (If that does not help: hold its BOOT button while plugging it in. Waiting up to 10 minutes.)");
+    if adapter::wait_gone(key, limit).is_none() || adapter::wait_for(key, limit, |_| true).is_none() {
+        return false;
+    }
+    std::thread::sleep(Duration::from_millis(1500)); // let the OS bind its drivers
+    true
 }
 
 fn flash_cmd(opts: &Opts) -> Result<usize, String> {
@@ -483,7 +506,10 @@ fn compare(opts: &Opts) -> Result<usize, String> {
         header(&mut report, &key, &det);
         report.note(format!("Baseline: {}", baseline.source));
         report.note(format!("Candidate: {}", cands[0].1.source));
-        let ok = test_sets(&mut report, &key, &det, &o, &baseline, &cands);
+        // alternate, so that a slow phase of the computer does not always hit the same firmware
+        let baseline_last = n % 2 == 0;
+        report.note(format!("Tested first: {}", if baseline_last { "candidate" } else { "baseline" }));
+        let ok = test_sets(&mut report, &key, &det, &o, &baseline, &cands, baseline_last);
         if ok && n == opts.repeat {
             if opts.interactive {
                 hands_on(&mut report, &key, &det, &o, "candidate", &cands[0].1);
@@ -552,9 +578,13 @@ fn test_sets(
     opts: &Opts,
     baseline: &files::FwSet,
     candidates: &[(String, files::FwSet)],
+    baseline_last: bool,
 ) -> bool {
-    let all: Vec<(&str, &files::FwSet, bool)> =
+    let mut all: Vec<(&str, &files::FwSet, bool)> =
         std::iter::once(("baseline", baseline, true)).chain(candidates.iter().map(|(l, s)| (l.as_str(), s, false))).collect();
+    if baseline_last {
+        all.rotate_left(1);
+    }
     for (label, set, is_base) in all {
         for kind in &opts.kinds {
             let Some(file) = set.pick(kind, det) else {
@@ -633,7 +663,7 @@ fn all(opts: &Opts) -> Result<usize, String> {
     if let Some(b) = &interactive_for {
         report.note(format!("Replug and sleep tests on: {b}"));
     }
-    if !test_sets(&mut report, &key, &det, opts, &baseline, &candidates) {
+    if !test_sets(&mut report, &key, &det, opts, &baseline, &candidates, false) {
         return finish_report(&report, opts);
     }
     if let Some(b) = &interactive_for {

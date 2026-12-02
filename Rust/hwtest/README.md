@@ -57,7 +57,10 @@ current release from GitHub (baseline), then with the candidate:
 2. run the test suite (below);
 3. write `hwtest-<number>/run1/report.md` (comparison table first) and `results.json`.
 
-After the last run it writes `hwtest-<number>/summary.md` (speeds of all runs with their average, and every
+Every second run tests the candidate first. If the adapter hangs, the tool beeps and asks you to unplug it
+and plug it in again, then goes on.
+
+After the last run it writes `hwtest-<number>/summary.md` (speeds of all runs with their average (failed tests are not counted), and every
 failed check) and packs everything into **`hwtest-<number>.zip`**. `--report NAME` sets the name; an
 existing folder is never overwritten (`NAME-2` is used).
 
