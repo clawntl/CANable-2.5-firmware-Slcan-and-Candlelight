@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Linux / CI build: compiles every Build/Make_* file and writes one .dfu per board to OUT_DIR
-# (default: Release), named like the files in "Binary Files":
+# (default: Release), named like the files upstream publishes:
 #   "Candlelight2.5 - Jhoinrch - STM32G431.dfu"
 # Needs arm-none-eabi-gcc, newlib, make and python3. Run from the repository root.
 set -euo pipefail

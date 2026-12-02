@@ -6,6 +6,13 @@ turns that heading into the new version; the section becomes the release notes o
 
 ## Unreleased
 
+- Documentation: ElmüSoft's manual is now also in Markdown in [docs/](docs/) (user manual, Slcan and
+  Candlelight developer manuals, firmware developer manual), plus a guide to building and releasing.
+- Repository tidied up: `docs/` (manual, images, reference datasheets), `Samples/` (demo
+  applications), a `LICENSE` file. The prebuilt `Binary Files/` folder is gone: download the
+  `.dfu` files from the releases.
+- Python demo: `run.sh` works again (its `cd` line was broken).
+
 ## v26.12.01 (2026-12-01)
 
 ## v26.11.19 (2026-12-01)

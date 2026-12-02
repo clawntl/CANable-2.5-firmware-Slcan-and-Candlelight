@@ -1,47 +1,100 @@
-# CANable-2.5-firmware-Slcan-and-Candlelight
-Two new high quality, speed optimized firmwares for CANable adapters with lots of new features.
+# CANable 2.5 firmware – Slcan & Candlelight
 
-![CANable Adapter](https://github.com/user-attachments/assets/061f60ba-14a2-4896-866f-6226fc9123f6)
+High-quality firmware for CANable USB-to-CAN adapters with STM32G4 / STM32G0 processors, written by
+[ElmüSoft](https://github.com/Elmue/CANable-2.5-firmware-Slcan-and-Candlelight). It combines the two
+classic CANable firmwares in one code base:
 
+- **Candlelight** – a native USB device (gs_usb): SocketCAN `can0` on Linux, WinUSB on Windows, no driver to install.
+- **Slcan** – a serial port (COM port / `/dev/ttyACM*`) with an ASCII protocol.
 
-This is the first project that combines the two CANable firmware's Slcan and Candlelight into one code base.
-Dozens of bugs have been fixed.
-Dozens of new features have been added.
-This is the first Candlelight firmware for the STM32Gxxx processor family that supports CAN FD and works without bugs.
-However the new firmware is still 100% backward compatible with the legacy Slcan / Candlelight firmware.
-The firmware has been tested on the STM32G431 on the isolated adapters from MKS Makerbase and Jhoinrch up to 10 Mbaud.
-It works also on the STM32G473 dual CAN channel board from Oleksii.
-The WeActStudio v1 firmware is compiled for the STM32G0B1 processor.
-The firmware has been designed to be easily expandable for future processors and boards.
-Precompiled binary firmware files (also attached to every [GitHub Release](../../releases/latest) of this fork) can be uploaded to the CANable with the new Firmware Updater.
-You can write your own CAN Application based on the ready-to-use classes in the C++, C# and Python demo projects for Windows or Linux.
+Both stay **100 % compatible with existing software**, and add the *ElmüSoft* extensions when the
+host asks for them: CAN FD up to 10 Mbaud, error reporting that tells you what is wrong, busload
+reports, transmit echo markers, precise timestamps, host filters, a CAN bridge between channels,
+multi-channel adapters, and user data in flash. It has been tested at 100 % busload.
 
-<img width="577" height="484" alt="CANable STM32 Firmware Updater" src="https://github.com/user-attachments/assets/1364398f-fcd4-430e-aa8b-06cde32ce895" />
+This is the fork used by **[CAN Bench](https://github.com/clawntl/can-bench)**, which downloads and
+flashes these firmwares. It adds Linux builds, GitHub releases and Markdown documentation; the
+firmware itself follows upstream.
 
+## Download
 
-Please read the detailed 
-- User Manual
-- Slcan Developer Manual
-- Candlelight Developer Manual
-- Firmware Developer Manual
+Get the `.dfu` file for your board from the **[latest release](../../releases/latest)**:
 
-https://netcult.ch/elmue/CANable%20Firmware%20Update
+`Candlelight2.5 - <Board> - <Processor>.dfu` or `Slcan2.5 - <Board> - <Processor>.dfu`
 
-Latest Updates:
+| Board | Processor | Quartz | Max. CAN FD | Adapters |
+|---|---|---|---|---|
+| Multiboard | STM32G431 | – (internal RC) | 10 Mbaud¹ | MKS Makerbase, Walfront, DSD Tech and other boards with the Tx LED on pin A0 |
+| Multiboard | STM32G473 | – (internal RC) | 10 Mbaud¹ | the same boards with an STM32G473 |
+| MakerbaseV25 | STM32G431 | 8 MHz | 10 Mbaud | MKS Makerbase V2.5 |
+| Jhoinrch | STM32G431 | 25 MHz | 10 Mbaud | Jhoinrch RH02 Plus / Elite |
+| DsdTechC32A | STM32G431 | 25 MHz | 5 Mbaud | DSD Tech SH-C32A |
+| OpenlightLabs | STM32G431 | – (internal RC) | 5 Mbaud | Openlight Labs CANable 2.0 |
+| OleksiiSolo | STM32G431 | 8 MHz | 5 Mbaud | Oleksii CAN-Module Solo |
+| OleksiiDual | STM32G473 | 8 MHz | 5 Mbaud | Oleksii CAN-Module Dual (2 CAN channels) |
+| WeActStudioV1 | STM32G0B1 | 16 MHz | 5 Mbaud | WeAct Studio USB2CANFD v1 |
+| WeActStudioV2 | STM32G431 | 16 MHz | 5 Mbaud | WeAct Studio USB2CANFD v2 |
+| BigTreeTechU2C | STM32G0B1 | 8 MHz | 1 Mbaud (classic CAN) | BigTreeTech U2C v2 |
 
-https://netcult.ch/elmue/CANable%20Firmware%20Update#Source_Code
+¹ Limited by the CAN transceiver: MKS Makerbase 10 Mbaud, Walfront and DSD Tech 5 Mbaud.
+Photos, schematics and the details of each adapter are in the [User Manual](docs/user-manual.md#Adapters).
 
-IMPORTANT:
-If you get blocked by the firewall on netcult.ch, you can also read the "User & Developer Manual.htm" after downloading this Github repository.
+**Which one?** Use **Candlelight** for anything fast or professional; **Slcan** if your software
+only speaks Slcan. See the [firmware comparison](docs/user-manual.md#FirmwareComparison).
 
-## This fork
+## Flash
 
-This fork is the firmware source used by [CAN Bench](https://github.com/clawntl/can-bench).
-GitHub Actions builds every board on each push ([Build](.github/workflows/build.yml)); releases are
-published from the Actions tab, and CAN Bench's *Get latest from GitHub* downloads their `.dfu` files.
+1. Put the adapter into DFU mode (BOOT button / jumper while plugging in, or from software:
+   [Enter DFU mode](docs/user-manual.md#Enter_DFU)).
+2. Flash the `.dfu` file with one of:
+   - [CAN Bench](https://github.com/clawntl/can-bench) – *Firmware Update* page → *Get latest from GitHub* → *Flash firmware* (Windows, Linux, macOS)
+   - ElmüSoft's Firmware Programmer in [HUD ECU Hacker](https://netcult.ch/elmue/HUD%20ECU%20Hacker) (Windows)
+   - `dfu-util` – see [Building and releasing](docs/building.md#building-on-linux)
 
-- Build locally on Linux: `./Build/build_all.sh` (needs `arm-none-eabi-gcc`, newlib, `make`, `python3`;
-  uses `ccache` if installed) — the `.dfu` files land in `Release/`.
-- New release: write the changes under *Unreleased* in [CHANGELOG.md](CHANGELOG.md), then Actions →
-  **Release** → *Run workflow*. It sets `FIRMWARE_VERSION` in `Build/GCC_Rules.mk` to today's date
-  (e.g. `0x261201` → tag `v26.12.01`), commits it and publishes the release.
+The STM32 bootloader is in ROM, so a failed update can always be repeated.
+
+## Documentation
+
+| | |
+|---|---|
+| [User Manual](docs/user-manual.md) | Adapters, firmware comparison, flashing, LEDs, CAN settings, bus errors, timing, multi-channel, busload |
+| [Slcan developer manual](docs/slcan.md) | The Slcan commands, responses and error reports |
+| [Candlelight developer manual](docs/candlelight.md) | The Candlelight / ElmüSoft USB protocol, demo applications |
+| [Firmware developer manual](docs/firmware-development.md) | Firmware internals, new boards, compiling, version history |
+| [Building and releasing](docs/building.md) | Linux build, CI, releases of this fork |
+
+All of it, plus the original HTML manual and reference datasheets: [docs/](docs/).
+
+## Sample applications
+
+[Samples/](Samples/) has ready-to-use Candlelight classes and a demo (including a 100 % busload demo)
+in [C++](Samples/C++/) (Windows and Linux), [C#](Samples/C%23/) and [Python](Samples/Python/)
+(Windows and Linux). See the [Candlelight developer manual](docs/candlelight.md#Demo_Application).
+
+## Repository layout
+
+| Folder | Contents |
+|---|---|
+| `Firmware/` | Firmware source: common code, `Candlelight/` and `Slcan/` |
+| `Build/` | Makefiles (one per firmware and board), `build_all.sh`, `bin2dfu.py`, `bump_version.py` |
+| `Build.cmd` | Interactive build on Windows |
+| `STM32/` | CMSIS and STM32 HAL drivers (from ST) |
+| `Samples/` | Demo applications in C++, C# and Python |
+| `docs/` | Documentation, images, reference datasheets |
+
+## Building
+
+```sh
+sudo apt install gcc-arm-none-eabi libnewlib-arm-none-eabi make python3
+./Build/build_all.sh        # every firmware for every board → Release/*.dfu
+```
+
+More in [Building and releasing](docs/building.md); new releases are made from the Actions tab.
+Changes in this fork: [CHANGELOG.md](CHANGELOG.md).
+
+## Credits and license
+
+Firmware by ElmüSoft, based on the CANable firmwares by Normadotcom, Nakanishi Kiyomaro and Hubert Denkmair
+(Candlelight); see [upstream](https://github.com/Elmue/CANable-2.5-firmware-Slcan-and-Candlelight)
+and <https://netcult.ch/elmue/CANable%20Firmware%20Update>. Firmware: MIT; STM32 drivers: ST's
+licenses; samples: BSD-3-Clause — see [LICENSE](LICENSE).

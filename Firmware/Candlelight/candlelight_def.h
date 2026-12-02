@@ -71,7 +71,7 @@ typedef enum // transferred as 32 bit
     // Send a hardware timestamp with each Rx packet and Tx echo.
     // Deprecated: creates more USB traffic overhead on a slow Full speed USB device.
     // Timestamps should be created in the host application at packet reception.
-    // See subfolder "SampleApplication C++" for a sample code how to generate precise timestamps in Windows.
+    // See folder "Samples/C++" for a sample code how to generate precise timestamps in Windows.
     GS_DevFlagTimestamp               = 0x00010, // bit 4
     
     // blink the LEDs to distinguish between multiple connected devices
@@ -448,7 +448,7 @@ typedef struct  // Legacy (size = 80 byte)
 // If you additionally set ELM_DevFlagSendUsbBlobs the USB transfer speed will be optimized to the maximum that is possible.
 // The new firmware enables double buffering for USB OUT endpoints for the highest transfer that the hardware allows.
 // The new ElmüSoft protocol can also send string messages and calculates the bus load and has a lots of bugfixes.
-// See subfolder "SampleApplication C++" for a sample code how to generate precise timestamps using the performance counter in the CPU.
+// See folder "Samples/C++" for a sample code how to generate precise timestamps using the performance counter in the CPU.
 // A new error reporting has been implemented that sends bus errors (passive, bus off, error counters) in an efficient way to the host.
 // For more details see https://netcult.ch/elmue/CANable Firmware Update
 // ---------------------------------------------------------------------------------

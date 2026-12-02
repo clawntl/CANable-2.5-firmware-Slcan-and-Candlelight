@@ -30,8 +30,13 @@ and, for behaviour, on real hardware. Say so when a change could not be tried on
 - `Build/bin2dfu.py` (.bin → DfuSe .dfu: target "Internal Flash", 0x08000000, 0483:DF11),
   `Build/build_all.sh`, `Build/bump_version.py`.
 - `STM32/`: CMSIS and HAL drivers, upstream copies — don't edit.
-- `Binary Files/`: upstream's prebuilt .dfu files (CAN Bench's fallback when there is no release).
-- `SampleApplication */`, `User & Developer Manual.htm`, `Documentation/`: upstream reference.
+- `Samples/C++`, `Samples/C#`, `Samples/Python`: upstream's Candlelight demo applications
+  (upstream calls them `SampleApplication C++` etc.).
+- `docs/`: `user-manual.md`, `slcan.md`, `candlelight.md`, `firmware-development.md` are generated
+  from upstream's `docs/User & Developer Manual.htm` by `docs/convert_manual.py` (needs pandoc) —
+  don't edit them by hand; `docs/README.md` and `docs/building.md` are this fork's own.
+  `docs/images/` (upstream `Images/`), `docs/reference/` (upstream `Documentation/`).
+- Releases (built by CI) replace upstream's `Binary Files/` folder, which this fork removed.
 
 ## New board
 
@@ -55,4 +60,7 @@ the `.dfu` assets of the latest release, so keep the file names.
 - Follow the existing C style: 4-space indents, aligned declarations, `// ---` section comments,
   upstream naming (`GLB_` globals, `SET_` settings).
 - Prefer keeping changes small and close to upstream so upstream fixes can still be merged.
+  Upstream paths differ (see Layout): when merging upstream, map `Images/` → `docs/images/`,
+  `Documentation/` → `docs/reference/`, `SampleApplication X` → `Samples/X`, and re-run
+  `docs/convert_manual.py` after a manual update.
 - Commit messages: a short imperative summary line, then a body explaining what and why.

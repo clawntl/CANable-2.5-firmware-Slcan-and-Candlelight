@@ -371,7 +371,7 @@ bool control_setup_request(USBD_SetupReqTypedef *req)
 // Calling  USBD_CtlError() in this stage will not stall the endpoint. This is EXTREMLY stupid.
 // So the ONLY way to transmit errors of SETUP requests to the host is with the new ElmüSoft protocol and command ELM_ReqGetLastError.
 // The host must call ELM_ReqGetLastError after each SETUP request to check for errors!
-// See subfolder SampleApplication, this is very easy.
+// See folder Samples, this is very easy.
 void control_setup_OUT_data()
 {
     uint8_t channel = last_setup.wValue; // wValue has already been checked to be valid.
