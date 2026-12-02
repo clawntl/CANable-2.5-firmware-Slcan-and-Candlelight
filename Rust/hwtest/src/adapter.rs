@@ -118,8 +118,53 @@ pub fn detect(m: &Mode) -> Result<fwmatch::Detected, String> {
             }
             Ok(fwmatch::Detected { kind: "Slcan".into(), board: info.board, mcu: info.mcu })
         }
-        Mode::Boot(_) => Err("The adapter is in DFU mode, which cannot tell its board; pass --board and --mcu.".into()),
+        Mode::Boot(d) => board_from_flash(d),
     }
+}
+
+/// In DFU mode the bootloader cannot tell the board, but the firmware still in the flash can:
+/// it contains its USB product string ("Candlelight 2.5 - WeAct Studio v2") and its processor.
+fn board_from_flash(info: &nusb::DeviceInfo) -> Result<fwmatch::Detected, String> {
+    println!("The adapter is in DFU mode: reading its firmware to find out the board …");
+    let dev = open(info)?;
+    let d = dfu::Dfu::open(&dev)?;
+    let len = (d.layout.size() as usize).min(96 * 1024);
+    let flash = d.read(d.layout.start, len, &mut |_| {})?;
+    drop(d);
+    find_board(&flash).ok_or_else(|| "The firmware in the adapter does not name its board (empty, or not a CANable 2.5 firmware).".into())
+}
+
+/// Finds "<Candlelight|Slcan> 2.5 - <board>" and "STM32G..." in a firmware image.
+pub fn find_board(flash: &[u8]) -> Option<fwmatch::Detected> {
+    let text = |at: usize| -> String { flash[at..].iter().take_while(|&&c| (0x20..0x7F).contains(&c)).map(|&c| c as char).collect() };
+    let mut product = None;
+    for (prefix, kind) in [(&b"Candlelight 2.5 - "[..], "Candlelight"), (&b"Slcan 2.5 - "[..], "Slcan")] {
+        if let Some(i) = flash.windows(prefix.len()).position(|w| w == prefix) {
+            product = Some((kind, text(i + prefix.len())));
+            break;
+        }
+    }
+    let (kind, board) = product?;
+    let i = flash.windows(6).position(|w| w == b"STM32G")?;
+    let mcu: String = text(i).chars().take(9).collect(); // "STM32G431", "STM32G0B1"
+    (!board.is_empty() && mcu.len() == 9).then(|| fwmatch::Detected { kind: kind.into(), board: board.trim().into(), mcu })
+}
+
+/// CAN Bench remembers the adapters it has seen ("KEY|kind|board|mcu" in adapters.txt).
+pub fn board_from_can_bench(key: &str) -> Option<fwmatch::Detected> {
+    let home = || std::env::var_os("HOME").map(std::path::PathBuf::from);
+    let base = if cfg!(windows) {
+        std::env::var_os("APPDATA").map(std::path::PathBuf::from)
+    } else if cfg!(target_os = "macos") {
+        home().map(|h| h.join("Library").join("Application Support"))
+    } else {
+        std::env::var_os("XDG_DATA_HOME").map(std::path::PathBuf::from).or_else(|| home().map(|h| h.join(".local").join("share")))
+    }?;
+    let text = std::fs::read_to_string(base.join("CanBench").join("adapters.txt")).ok()?;
+    text.lines().find_map(|l| {
+        let p: Vec<&str> = l.split('|').collect();
+        (p.len() == 4 && p[0] == key && !p[2].is_empty()).then(|| fwmatch::Detected { kind: p[1].into(), board: p[2].into(), mcu: p[3].into() })
+    })
 }
 
 /// Asks the firmware to start the bootloader and waits for it. Returns the time until it appeared.
@@ -242,4 +287,18 @@ pub fn usb_fingerprint(m: &Mode) -> Vec<(String, String)> {
 
 pub fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02X}")).collect::<Vec<_>>().join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn board_in_firmware_image() {
+        let mut img = vec![0xFFu8; 100];
+        img.extend_from_slice(b"\0Candlelight 2.5 - WeAct Studio v2\0\0STM32G431\0junk");
+        let d = super::find_board(&img).unwrap();
+        assert_eq!((d.kind.as_str(), d.board.as_str(), d.mcu.as_str()), ("Candlelight", "WeAct Studio v2", "STM32G431"));
+        let slcan = b"Slcan 2.5 - MKS Makerbase V2.5\0+Board: MKS Makerbase V2.5\tMCU: STM32G431\tDevID";
+        assert_eq!(super::find_board(slcan).unwrap().mcu, "STM32G431");
+        assert!(super::find_board(&[0xFF; 64]).is_none());
+    }
 }

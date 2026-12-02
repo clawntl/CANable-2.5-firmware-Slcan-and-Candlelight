@@ -226,11 +226,45 @@ fn choose(opts: &Opts) -> Result<(String, Mode), String> {
     }
 }
 
-fn detected(opts: &Opts, m: &Mode) -> Result<fwmatch::Detected, String> {
+fn detected(opts: &Opts, key: &str, m: &Mode) -> Result<fwmatch::Detected, String> {
     if let (Some(b), Some(c)) = (&opts.board, &opts.mcu) {
         return Ok(fwmatch::Detected { kind: String::new(), board: b.clone(), mcu: c.clone() });
     }
-    adapter::detect(m)
+    let first = match adapter::detect(m) {
+        Ok(d) => {
+            println!("Board: {} ({})", d.board, d.mcu);
+            return Ok(d);
+        }
+        Err(e) => e,
+    };
+    if let Some(d) = adapter::board_from_can_bench(key) {
+        println!("Board (remembered by CAN Bench): {} ({})", d.board, d.mcu);
+        return Ok(d);
+    }
+    println!("{first}");
+    choose_board()
+}
+
+/// Asks which board the adapter is, from the boards of the latest release.
+fn choose_board() -> Result<fwmatch::Detected, String> {
+    let set = files::FwSet::load("release")?;
+    let mut boards: Vec<(String, String)> = set.files.iter().map(|f| (f.board.clone(), f.mcu.clone())).collect();
+    boards.sort();
+    boards.dedup();
+    println!("\nWhich board is connected?");
+    for (i, (b, m)) in boards.iter().enumerate() {
+        println!("  {:>2}  {b} ({m})", i + 1);
+    }
+    loop {
+        println!("Type the number and press Enter:");
+        let mut s = String::new();
+        if std::io::stdin().read_line(&mut s).map(|n| n == 0).unwrap_or(true) {
+            return Err("No board chosen; pass --board and --mcu.".into());
+        }
+        if let Some((b, m)) = s.trim().parse::<usize>().ok().and_then(|n| boards.get(n.wrapping_sub(1))) {
+            return Ok(fwmatch::Detected { kind: String::new(), board: b.clone(), mcu: m.clone() });
+        }
+    }
 }
 
 fn prompt(interactive: bool) -> impl Fn(&str) {
@@ -312,7 +346,7 @@ fn flash_step(run: &mut Run, key: &str, file: &files::FwFile, opts: &Opts) -> bo
 fn flash_cmd(opts: &Opts) -> Result<usize, String> {
     let spec = opts.files.clone().unwrap_or_else(|| "release".into());
     let (key, m) = choose(opts)?;
-    let det = detected(opts, &m)?;
+    let det = detected(opts, &key, &m)?;
     let set = files::FwSet::load(&spec)?;
     let kind = match opts.kind.as_deref().map(str::to_lowercase).as_deref() {
         Some("slcan") => "Slcan",
@@ -335,7 +369,7 @@ fn flash_cmd(opts: &Opts) -> Result<usize, String> {
 fn compare(opts: &Opts) -> Result<usize, String> {
     let cand_spec = opts.candidate.clone().or_else(|| opts.files.clone()).ok_or("compare needs --candidate <FILES>")?;
     let (key, m) = choose(opts)?;
-    let det = detected(opts, &m)?;
+    let det = detected(opts, &key, &m)?;
     let baseline = files::FwSet::load(&opts.baseline)?;
     let candidate = files::FwSet::load(&cand_spec)?;
     let mut report = Report::new();
@@ -407,7 +441,7 @@ fn finish_flash(key: &str, det: &fwmatch::Detected, set: Option<&files::FwSet>, 
 /// then screenshots of every CAN Bench test build with the adapter.
 fn all(opts: &Opts) -> Result<usize, String> {
     let (key, m) = choose(opts)?;
-    let det = detected(opts, &m)?;
+    let det = detected(opts, &key, &m)?;
     let mut report = Report::new();
     header(&mut report, &key, &det);
     let baseline = files::FwSet::load("release")?;
