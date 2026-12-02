@@ -11,9 +11,21 @@ turns that heading into the new version; the section becomes the release notes o
   the firmware and the code that talks to it change together. Tested by CI on Linux, Windows and
   macOS; a release waits for it.
 
-- **License: AGPL-3.0-or-later for everything, the firmware included**, with an additional
-  permission that allows combining the firmware with ST's USB library (`LICENSE-ST-EXCEPTION`). The
-  original MIT and BSD notices are kept.
+- **New USB stack: TinyUSB.** Both firmwares now use [TinyUSB](https://github.com/hathach/tinyusb)
+  (MIT) instead of code derived from ST's USB library, whose license was not open source. Hosts see the
+  same device: the descriptors, endpoints, requests and Windows driver installation are unchanged. The
+  data endpoints are handled in the USB interrupt, as before; control requests are now handled in the main loop.
+  Slcan and Candlelight each have their own class driver; a local TinyUSB patch adds double-buffered bulk OUT
+  endpoints. Speed on STM32G4 is the same within 1 %; on STM32G0B1 Candlelight no longer stalls, but classic
+  throughput is 5.8 % lower ([measurements](docs/firmware-development.md#testing)).
+- **Fewer lost frames with short frames at high bus load**: each pass of the main loop now empties the
+  CAN FIFOs (3 elements each) instead of taking one packet and one Tx event, and Slcan builds its Tx
+  echo without `sprintf()`. Before, Slcan lost frames (and could report "Tx Timeout") with short 29-bit
+  frames at 1 Mbit/s. On STM32G0 Slcan also runs only one command per pass: no frames lost, but about
+  19 % less classic throughput than without that limit.
+- **License: AGPL-3.0-or-later for everything, the firmware included.** With the ST USB code gone, the
+  extra permission for it (`LICENSE-ST-EXCEPTION`) is no longer needed. The original MIT and BSD
+  notices are kept.
 
 - **USB manufacturer string** is now the adapter's maker ("WeAct Studio", "MKS Makerbase",
   "Jhoinrch", "DSD TECH", "BIGTREETECH", "Oleksii", "Openlight Labs"; "CANable" for Multiboard

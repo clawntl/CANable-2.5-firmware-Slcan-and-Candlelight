@@ -12,7 +12,7 @@
 #include "system.h"
 #include "error.h"
 #include "candlelight_def.h"
-#include "usb_def.h"
+#include "usb_device.h"
 
 // If 3 Tx messages are in the Tx FIFO of the processor while 64 more Tx messages are in list_to_host, we have 67 messages waiting for an ACK.
 // If now another adapter is opened and acknowledges them all we are flooded with 67 Tx events to be sent to the host.

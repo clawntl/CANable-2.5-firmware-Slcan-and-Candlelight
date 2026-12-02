@@ -228,3 +228,6 @@ USB also has a fixed overhead per transfer (sync, CRC, handshake: about 60 bits)
 transfers waste most of the bandwidth. With `EXT_DevFlagSendUsbBlobs`, frames waiting in the adapter
 are packed into one transfer (a *blob*, up to 2048 bytes); the host can always send blobs.
 In tests the extended Candlelight protocol carries about three times the traffic of the classic one.
+
+How many frames per second the adapters reach: [measurements](firmware-development.md#testing). The STM32G0B1 is
+slower than the STM32G4.

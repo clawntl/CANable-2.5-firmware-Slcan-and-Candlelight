@@ -2,12 +2,11 @@
     The MIT License
     Copyright (c) 2025 ElmueSoft / Nakanishi Kiyomaro / Normadotcom
     Modified by the CAN Bench contributors (2026): as modified, this file is licensed under the
-    AGPL-3.0-or-later with an additional permission for ST's USB library (see LICENSES.md).
+    AGPL-3.0-or-later (see LICENSES.md).
     https://netcult.ch/elmue/CANable Firmware Update
-    TODO: Check IRQ handling which seems wrong.
 */
 
-#include "usb_interface.h"
+#include "usb_class.h"
 #include "buffer.h"
 #include "error.h"
 #include "control.h"
@@ -19,7 +18,6 @@ extern eUserFlags GLB_UserFlags[CHANNEL_COUNT];
 
 // ----- Member
 cdc_tx_buf   buf_cdc_tx = {0};
-cdc_rx_buf   buf_cdc_rx = {0};
 can_tx_buf   buf_can_tx[CHANNEL_COUNT] = {0};
 char         slcan_str[SLCAN_MTU];
 uint8_t      slcan_str_index = 0;
@@ -44,20 +42,26 @@ void buf_clear_fifos(uint8_t channel, bool clear_can, bool clear_host)
 // This function is called approx 100 times in one millisecond from the main loop
 void buf_process(uint8_t channel, uint32_t tick_now)
 {
-    // disable interrupts because buf_cdc_rx.head is modified in the interrupt callback CDC_Receive_FS()
-    system_disable_irq();
-    uint32_t tmp_head = buf_cdc_rx.head;
-    system_enable_irq();
-    
-    if (buf_cdc_rx.tail != tmp_head)
+    // A packet of characters from the host (received in the USB interrupt; when all packet buffers
+    // are full the host waits, so nothing is lost)
+    uint32_t rx_len = 0;
+    const uint8_t* rx_data = usb_cdc_rx_packet(&rx_len);
+    if (rx_data != NULL)
     {
-        // Fill up slcan_str until a carriage return is found, then parse the command
-        for (uint32_t i = 0; i < buf_cdc_rx.msglen[buf_cdc_rx.tail]; i++)
+        // Fill up slcan_str until a carriage return is found, then parse the command.
+        // STM32G0 (slow): only one command per pass. A packet can hold several, and the CAN FIFOs must be
+        // emptied in between. The faster STM32G4 takes the whole packet.
+        uint32_t i = 0;
+        while (i < rx_len)
 	    {
-            if (buf_cdc_rx.data[buf_cdc_rx.tail][i] == '\r')
+            uint8_t chr = rx_data[i++];
+            if (chr == '\r')
             {
                 control_parse_command(slcan_str, slcan_str_index);
                 slcan_str_index = 0;
+#if defined(STM32G0xx)
+                break;
+#endif
             }
             else
             {
@@ -67,14 +71,10 @@ void buf_process(uint8_t channel, uint32_t tick_now)
                     error_assert(channel, APP_UsbInOverflow, false);
                     slcan_str_index = 0;
                 }
-                slcan_str[slcan_str_index++] = buf_cdc_rx.data[buf_cdc_rx.tail][i];
+                slcan_str[slcan_str_index++] = chr;
             }
         }
-
-        // Move on to next buffer
-        system_disable_irq();
-        buf_cdc_rx.tail = (buf_cdc_rx.tail + 1) % BUF_CDC_RX_NUM_BUFS;
-        system_enable_irq();
+        usb_cdc_rx_done(i); // the rest of the packet stays for the next pass
     }
 
     // Process CDC transmit buffer
@@ -88,16 +88,16 @@ void buf_process(uint8_t channel, uint32_t tick_now)
         }
     }
     
-    system_disable_irq();
+    // Hand the oldest full buffer to USB once the previous data has been sent: meanwhile new data
+    // collects in the head buffer, so USB carries few large transfers instead of many small ones
+    // (at full bus load that leaves the main loop time to empty the CAN receive FIFO).
     uint32_t new_tail = (buf_cdc_tx.tail + 1) % BUF_CDC_TX_NUM_BUFS;
-    if (new_tail != buf_cdc_tx.head)
+    // USB reads the buffer while it is sent: it becomes the new tail, which is never written.
+    if (new_tail != buf_cdc_tx.head && usb_cdc_tx_idle())
     {
-        if (CDC_Transmit_FS((uint8_t *)buf_cdc_tx.data[new_tail], buf_cdc_tx.msglen[new_tail]) == USBD_OK)
-        {
-            buf_cdc_tx.tail = new_tail;
-        }
+        usb_cdc_write((uint8_t*)buf_cdc_tx.data[new_tail], buf_cdc_tx.msglen[new_tail]);
+        buf_cdc_tx.tail = new_tail;
     }
-    system_enable_irq();
     
     // ------ Process can transmit buffer
     
@@ -235,7 +235,8 @@ void buf_store_rx_packet(uint8_t channel, FDCAN_RxHeaderTypeDef* rx_header, uint
 // Send the same message marker to the host that has been sent4 with the Tx packet
 void buf_store_tx_echo(uint8_t channel, FDCAN_TxEventFifoTypeDef* tx_event)
 {
-    char buf[10];
-    sprintf(buf, "M%02X\r", (uint8_t)tx_event->MessageMarker);
+    // called for every sent packet: sprintf() would take too long
+    char buf[4] = { 'M', utils_nibble_to_ascii((tx_event->MessageMarker >> 4) & 0xF),
+                         utils_nibble_to_ascii( tx_event->MessageMarker       & 0xF), '\r' };
     buf_enqueue_cdc(channel, buf, 4);
 }

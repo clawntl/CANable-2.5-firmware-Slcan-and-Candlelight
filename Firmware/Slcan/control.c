@@ -2,7 +2,7 @@
     The MIT License
     Copyright (c) 2025 ElmueSoft / Nakanishi Kiyomaro / Normadotcom
     Modified by the CAN Bench contributors (2026): as modified, this file is licensed under the
-    AGPL-3.0-or-later with an additional permission for ST's USB library (see LICENSES.md).
+    AGPL-3.0-or-later (see LICENSES.md).
     https://netcult.ch/elmue/CANable Firmware Update
 */
 
@@ -333,7 +333,7 @@ eFeedback control_parse_str(uint8_t channel, char buf[], int len)
                 uint32_t   hal_version = HAL_GetHalVersion();
 
                 char serial_no[20];
-                USBD_GetSerialNumber(serial_no);
+                usb_get_serial_number(serial_no);
 
                 // HAL_GetDEVID() returns a unique identifier (DBG_IDCODE) for each processor family.
                 // The STM32G0xx serie uses 0x460, 0x465, 0x476, 0x477 and STM32G4xx uses 0x468, 0x469, 0x479.

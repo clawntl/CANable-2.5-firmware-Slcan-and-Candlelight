@@ -7,10 +7,9 @@ firmware [CAN Bench](https://github.com/clawntl/can-bench) downloads and flashes
 protocol is the Rust crate `canable25` in `Rust/`, which CAN Bench uses: change the firmware and the
 crate together in one change here, then update CAN Bench to it.
 
-**Licenses** ([LICENSES.md](LICENSES.md)): everything is AGPL-3.0-or-later; the firmware
-(`Firmware/`, makefiles) has an additional permission to combine with ST's SLA0044 USB stack
-(`LICENSE-ST-EXCEPTION`). Keep the original MIT / BSD copyright notices in file headers,
-`LICENSE-MIT` and `Samples/*/Source/License.txt`; the ST USB files stay SLA0044, `STM32/` Apache/BSD.
+**Licenses** ([LICENSES.md](LICENSES.md)): everything is AGPL-3.0-or-later. Keep the original MIT / BSD
+copyright notices in file headers, `LICENSE-MIT` and `Samples/*/Source/License.txt`; `TinyUSB/` stays
+MIT, `STM32/` Apache/BSD. Never add code under a non-open license (the old ST USB stack was removed for that).
 New files: `SPDX-License-Identifier: AGPL-3.0-or-later`.
 
 ## Build
@@ -26,7 +25,8 @@ Linux (what CI runs): `./Build/build_all.sh [OUT_DIR]` — compiles every `Build
 Windows: `Build.cmd` (MinGW + STM32 Cube CLT), as upstream.
 
 There are no unit tests; a change is checked by building **all** targets without new warnings
-and, for behaviour, on real hardware. Say so when a change could not be tried on an adapter.
+and, for behaviour, on real hardware (`canable-hwtest`, see `docs/firmware-development.md#testing`;
+compare speeds only between builds of the same compiler). Say so when a change could not be tried on an adapter.
 
 ## Layout
 
@@ -44,6 +44,14 @@ and, for behaviour, on real hardware. Say so when a change could not be tried on
   (per-board capabilities, mirrors `settings.h`), `fwmatch.rs` (release file ↔ adapter, board name
   aliases, serial-number key), `can.rs`, `timing.rs`. Unit tests list every board: update them with
   `settings.h`.
+- USB: `TinyUSB/` is a TinyUSB release with one local patch (double-buffered bulk OUT in the fsdev driver, no HP interrupt,
+  see `TinyUSB/README.md`); don't edit it otherwise (settings in `Firmware/tusb_config.h`).
+  `Firmware/usb_device.c` starts it and serves the common strings; `Firmware/Candlelight/usb_class.c`
+  is a TinyUSB class driver (gs_usb + DFU run-time interfaces, MS OS descriptors), Slcan has its own
+  CDC class driver (`Slcan/usb_class.c`). Bulk transfers are handled in the USB interrupt, other USB events in
+  the main loop (`usb_task()`): never block the main loop (waits must call `usb_task()`).
+  The CAN FIFOs hold 3 elements and only the main loop empties them: keep per-frame code cheap.
+  The descriptors must stay byte-for-byte compatible: hosts and Windows driver bindings depend on them.
 - `Samples/C++`, `Samples/C#`, `Samples/Python`: upstream's Candlelight demo applications
   (upstream calls them `SampleApplication C++` etc.).
 - `docs/`: our own documentation, written for this fork (getting started, adapters, CAN bus guide,

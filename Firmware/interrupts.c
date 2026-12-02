@@ -2,7 +2,7 @@
     The MIT License
     Copyright (c) 2025 ElmueSoft / Nakanishi Kiyomaro / Normadotcom
     Modified by the CAN Bench contributors (2026): as modified, this file is licensed under the
-    AGPL-3.0-or-later with an additional permission for ST's USB library (see LICENSES.md).
+    AGPL-3.0-or-later (see LICENSES.md).
     https://netcult.ch/elmue/CANable Firmware Update
 */
 
@@ -11,7 +11,6 @@
 #include "can.h"
 #include "led.h"
 
-extern PCD_HandleTypeDef PCD_Handle;
 
 // Non maskable interrupt.
 void NMI_Handler()
@@ -74,23 +73,7 @@ void SysTick_Handler()
 
 // ---------------------------------------------------------------------
 
-// Handle Low Priority USB interrupts for STM32G4xx (Control, Bulk, Interrupt, Reset, Suspend, Wakeup, SOF)
-void USB_LP_IRQHandler()
-{
-    HAL_PCD_IRQHandler(&PCD_Handle);
-}
-
-// Handle High Priority USB interrupts for STM32G4xx (Isochronous, not used)
-void USB_HP_IRQHandler()
-{
-    HAL_PCD_IRQHandler(&PCD_Handle);
-}
-
-// Handle all USB interrupts for STM32G0xx
-void USB_UCPD1_2_IRQHandler()
-{
-    HAL_PCD_IRQHandler(&PCD_Handle);
-}
+// The USB interrupt handlers are in usb_device.c (TinyUSB).
 
 // ---------------------------------------------------------------------
 

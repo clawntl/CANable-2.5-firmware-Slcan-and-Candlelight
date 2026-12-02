@@ -3,7 +3,7 @@
     Implemenatation of USB GS Class (Geschwister Schneider)
     Copyright (c) 2025 ElmueSoft / Hubert Denkmair
     Modified by the CAN Bench contributors (2026): as modified, this file is licensed under the
-    AGPL-3.0-or-later with an additional permission for ST's USB library (see LICENSES.md).
+    AGPL-3.0-or-later (see LICENSES.md).
     https://netcult.ch/elmue/CANable Firmware Update
 */
 
@@ -14,7 +14,7 @@
 #include "led.h"
 #include "dfu.h"
 #include "control.h"
-#include "usb_ioreq.h"
+#include "usb_class.h"
 
 // ----- Globals
 extern eUserFlags     GLB_UserFlags[CHANNEL_COUNT];
@@ -37,7 +37,7 @@ uint8_t __aligned(4)  ep0_buf[MAX(USB_MAX_EP0_SIZE, MAX_FLASH_DATA_LEN + 8)];
 
 // SETUP requests with OUT data are executed in two stages,
 // the first stage uses this variable to pass the request to the second stage.
-USBD_SetupReqTypedef  last_setup = {0};
+tusb_control_request_t  last_setup = {0};
 
 // called from the main loop
 void control_init()
@@ -116,18 +116,17 @@ void control_init()
 
 // A SETUP vendor request packet has been received (first stage).
 // For IN  data requests (to the host) send the response.
-// For OUT data requests (from the host) provide a buffer which will be filled and passed to control_vendor_OUT_data()
+// For OUT data requests (from the host) provide a buffer which will be filled and passed to control_setup_OUT_data()
 // See "USB Tutorial.chm" in subfolder "Documentation"
-// This function is called from HAL_PCD_SetupStageCallback() -> USBD_LL_SetupStage() -> USBD_StdDevReq() -> USB_Setup() -> USB_Vendor_Request()
-// returns false on error and sets EXT_LastError.
-// IMPORTANT: Read the comment for USB_Vendor_Request()
-bool control_setup_request(USBD_SetupReqTypedef *req)
+// This function is called from TinyUSB (tud_task() in the main loop) -> USB_ControlRequest() in usb_class.c
+// returns false on error (the request is stalled) and sets EXT_LastError.
+bool control_setup_request(tusb_control_request_t const* req)
 {
     // GetLastError always sends a valid response even if the extended protocol is not enabled or the host sends an invalid channel.
     if (req->bRequest == EXT_ReqGetLastError)
     {
         uint8_t last_err = EXT_LastError;
-        USBD_CtlSendData(&last_err, 1);
+        usb_ctl_send(&last_err, 1);
         return true;
     }
 
@@ -192,7 +191,7 @@ bool control_setup_request(USBD_SetupReqTypedef *req)
 
     // ------- OUT: Host -> Device (error checking in next function) --------
 
-    if ((req->bRequestType & USB_REQ_DIRECTION_MASK) == USB_REQ_DIRECTION_OUT)
+    if ((req->bmRequestType & USB_REQ_DIRECTION_MASK) == USB_REQ_DIRECTION_OUT)
     {
         uint16_t min_len;
 
@@ -245,7 +244,7 @@ bool control_setup_request(USBD_SetupReqTypedef *req)
 
         // provide the buffer ep0_buf in which the OUT data from the host is passed to control_setup_OUT_data()
         last_setup = *req;
-        USBD_CtlPrepareRx(ep0_buf, req->wLength);
+        usb_ctl_receive(ep0_buf, req->wLength);
         return true;
     }
     else  // -------- IN: Device -> Host (error checking here) --------
@@ -359,18 +358,17 @@ bool control_setup_request(USBD_SetupReqTypedef *req)
         len = MIN(len, req->wLength);
 
         // return the requested IN data to the host
-        USBD_CtlSendData((uint8_t*)src, len);
+        usb_ctl_send((uint8_t*)src, len);
         return true;
     }
 }
 
 // Second Stage: The OUT data of a SETUP vendor request from the host has been received in the Endpoint 0 buffer.
 // See "USB Tutorial.chm" in subfolder "Documentation"
-// This function is called from ISR handler -> HAL_PCD_DataOutStageCallback -> USBD_LL_DataOutStage() -> USB_EP0_RxReady()
+// This function is called from TinyUSB (tud_task() in the main loop) -> USB_ControlRequest() in usb_class.c (data stage)
 // IMPORTANT:
-// The HAL does not allow to stall endpoint 0 in this stage anymore.
-// If the host has sent invalid data for BitTiming or for a Filter we have no way to inform the host about this error.
-// Calling  USBD_CtlError() in this stage will not stall the endpoint. This is EXTREMLY stupid.
+// The request has already been accepted when its data arrives, so invalid data (BitTiming, Filter,...) does not stall it.
+// (The original USB stack could not stall in this stage; the behaviour is kept so hosts see no difference.)
 // So the ONLY way to transmit errors of SETUP requests to the host is with the extended protocol and command EXT_ReqGetLastError.
 // The host must call EXT_ReqGetLastError after each SETUP request to check for errors!
 // See folder Samples, this is very easy.
