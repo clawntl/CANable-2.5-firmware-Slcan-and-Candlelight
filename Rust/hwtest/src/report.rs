@@ -115,6 +115,11 @@ impl Run {
     }
 }
 
+/// Which of the firmware's profiling lines ("P1 …" to "P3 …", see Firmware/profile.c) a debug message is.
+pub fn profile_slot(text: &str) -> Option<usize> {
+    ["P1 ", "P2 ", "P3 "].iter().position(|p| text.starts_with(p))
+}
+
 pub struct Report {
     pub runs: Vec<Run>,
     pub notes: Vec<String>,

@@ -231,7 +231,7 @@ fn loopback(run: &mut Run, intf: Interface, info: &candle::CandleInfo, t: &Test)
     let (mut echoes, mut received, mut bad_data, mut wrong_id, mut errors, mut busload) = (0u32, 0u32, 0u32, 0u32, Vec::<String>::new(), 0u8);
     let mut expect_rx: u32 = 0; // next sequence number expected back
     let mut skipped: u32 = 0; // frames missing between received ones
-    let mut profile: [String; 2] = Default::default(); // firmware profiling, see Firmware/profile.c
+    let mut profile: [String; 3] = Default::default(); // firmware profiling, see Firmware/profile.c
     let mut usb_bytes: u64 = 0;
     let start = Instant::now();
     let mut done_sending = None;
@@ -298,9 +298,9 @@ fn loopback(run: &mut Run, intf: Interface, info: &candle::CandleInfo, t: &Test)
                             }
                         }
                         candle::InMsg::Busload(p) => busload = busload.max(p),
-                        // firmware profiling readings: keep the last pair taken while sending
-                        candle::InMsg::Text(t) if (t.starts_with("P1 ") || t.starts_with("P2 ")) && done_sending.is_none() => {
-                            let slot = if t.starts_with("P1 ") { 0 } else { 1 };
+                        // firmware profiling readings: keep the last set taken while sending
+                        candle::InMsg::Text(t) if crate::report::profile_slot(&t).is_some() && done_sending.is_none() => {
+                            let slot = crate::report::profile_slot(&t).unwrap();
                             profile[slot] = t;
                         }
                         candle::InMsg::Text(_) => {}

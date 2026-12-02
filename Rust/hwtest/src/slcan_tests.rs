@@ -128,7 +128,7 @@ fn loopback(
     let mut errors: Vec<String> = Vec::new();
     let mut expect_rx = 0u32;
     let mut skipped = 0u32; // frames missing between received ones
-    let mut profile: [String; 2] = Default::default(); // firmware profiling, see Firmware/profile.c
+    let mut profile: [String; 3] = Default::default(); // firmware profiling, see Firmware/profile.c
     let mut marker: u8 = 0;
     let mut bytes: u64 = 0;
     let start = Instant::now();
@@ -191,8 +191,8 @@ fn loopback(
                 }
             } else if let Some(text) = t.strip_prefix('>') {
                 // firmware profiling readings: keep the last pair taken while sending
-                if (text.starts_with("P1 ") || text.starts_with("P2 ")) && done_sending.is_none() {
-                    profile[if text.starts_with("P1 ") { 0 } else { 1 }] = text.to_string();
+                if let (Some(slot), None) = (crate::report::profile_slot(text), done_sending) {
+                    profile[slot] = text.to_string();
                 }
             } else if t.starts_with('#') {
                 errors.push(format!("feedback {t}"));
