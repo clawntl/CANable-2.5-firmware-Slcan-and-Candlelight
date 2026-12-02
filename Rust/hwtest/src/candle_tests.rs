@@ -253,7 +253,9 @@ fn loopback(run: &mut Run, intf: Interface, info: &candle::CandleInfo, t: &Test)
             c.ep_out.submit(b);
             sent += 1;
         }
-        while let Some(done) = c.ep_out.wait_next_complete(Duration::ZERO) {
+        // (nusb panics when asked for a completion while nothing is in flight)
+        while c.ep_out.pending() > 0 {
+            let Some(done) = c.ep_out.wait_next_complete(Duration::ZERO) else { break };
             if let Err(e) = done.status {
                 errors.push(format!("USB write: {e}"));
             }
