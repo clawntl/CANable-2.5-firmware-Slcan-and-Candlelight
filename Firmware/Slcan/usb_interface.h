@@ -9,5 +9,8 @@
 // connected: the data is dropped, as a serial port without a listener would).
 uint32_t usb_cdc_write(const uint8_t* buf, uint32_t len);
 
+// True when everything handed to USB has been sent to the host.
+bool usb_cdc_tx_idle();
+
 // Reads up to len bytes that the host has sent. Returns the count (0 if there is nothing).
 uint32_t usb_cdc_read(uint8_t* buf, uint32_t len);

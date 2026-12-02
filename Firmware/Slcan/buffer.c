@@ -81,9 +81,11 @@ void buf_process(uint8_t channel, uint32_t tick_now)
         }
     }
     
-    // Hand the oldest full buffer to USB, as much as TinyUSB's transmit FIFO takes per pass
+    // Hand the oldest full buffer to USB once the previous data has been sent: meanwhile new data
+    // collects in the head buffer, so USB carries few large transfers instead of many small ones
+    // (at full bus load that leaves the main loop time to empty the CAN receive FIFO).
     uint32_t new_tail = (buf_cdc_tx.tail + 1) % BUF_CDC_TX_NUM_BUFS;
-    if (new_tail != buf_cdc_tx.head)
+    if (new_tail != buf_cdc_tx.head && (cdc_tx_sent > 0 || usb_cdc_tx_idle()))
     {
         uint32_t len = buf_cdc_tx.msglen[new_tail];
         cdc_tx_sent += usb_cdc_write((uint8_t*)buf_cdc_tx.data[new_tail] + cdc_tx_sent, len - cdc_tx_sent);

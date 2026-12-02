@@ -14,6 +14,11 @@ uint32_t usb_cdc_write(const uint8_t* buf, uint32_t len)
     return written;
 }
 
+bool usb_cdc_tx_idle()
+{
+    return !tud_mounted() || tud_cdc_write_available() >= CFG_TUD_CDC_TX_BUFSIZE;
+}
+
 uint32_t usb_cdc_read(uint8_t* buf, uint32_t len)
 {
     if (!tud_cdc_available())
