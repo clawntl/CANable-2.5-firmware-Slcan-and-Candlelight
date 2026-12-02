@@ -2,6 +2,8 @@
     The MIT License
     Implemenatation of USB GS Class (Geschwister Schneider)
     Copyright (c) 2025 ElmueSoft / Hubert Denkmair
+    Modified by the CAN Bench contributors (2026): as modified, this file is licensed under the
+    AGPL-3.0-or-later with an additional permission for ST's USB library (see LICENSES.md).
     https://netcult.ch/elmue/CANable Firmware Update
 */
 
@@ -16,7 +18,7 @@
 
 // ----- Globals
 extern eUserFlags     GLB_UserFlags[CHANNEL_COUNT];
-extern bool           GLB_ProtoElmue;
+extern bool           GLB_ProtoExt;
 
 // ---- Settings  (from settings.h)
 extern int            SET_TermPins[CHANNEL_COUNT];
@@ -25,9 +27,9 @@ extern int            SET_TermPins[CHANNEL_COUNT];
 kCapabilityClassic    GS_CapabilityClassic;
 kCapabilityFD         GS_CapabilityFD;
 kDeviceVersion        GS_DeviceVersion = {0};
-// new ELmüSoft protocol
-kBoardInfo            ELM_BoardInfo    = {0};
-eFeedback             ELM_LastError    = FBK_Success;
+// extended protocol
+kBoardInfo            EXT_BoardInfo    = {0};
+eFeedback             EXT_LastError    = FBK_Success;
 
 // Buffer for Endpoint 0 data (SETUP requests with Flash Write Data of 2 kB)
 // This buffer contains OUT data from the host in the second stage of SETUP requests.
@@ -64,8 +66,8 @@ void control_init()
                                    GS_DevFlagCAN_FD         |
                                    GS_DevFlagBitTimingFD    |
                                    GS_DevFlagGetErrorState  |
-                                   ELM_DevFlagProtocolElmue |
-                                   ELM_DevFlagSendUsbBlobs;
+                                   EXT_DevFlagProtocolExt |
+                                   EXT_DevFlagSendUsbBlobs;
     if (SET_TermPins[0] > 0)
         GS_CapabilityClassic.feature |= GS_DevFlagTermination;
 
@@ -101,14 +103,14 @@ void control_init()
     GS_CapabilityFD.time_data.brp_inc  = 1;
     GS_CapabilityFD.time_data.sjw_max  = limits->sjw_max;
 
-    // -------------- Added by ElmüSoft ----------------
+    // -------------- Added in CANable 2.5 ----------------
 
-    ELM_BoardInfo.McuDeviceID = (uint16_t)HAL_GetDEVID();
-    strcpy(ELM_BoardInfo.McuName,   TARGET_MCU);   // "STM32G431"  (from makefile)
-    strcpy(ELM_BoardInfo.BoardName, ADAPTER_NAME); // "Multiboard", "Openlight Labs",... (from makefile)
+    EXT_BoardInfo.McuDeviceID = (uint16_t)HAL_GetDEVID();
+    strcpy(EXT_BoardInfo.McuName,   TARGET_MCU);   // "STM32G431"  (from makefile)
+    strcpy(EXT_BoardInfo.BoardName, ADAPTER_NAME); // "Multiboard", "Openlight Labs",... (from makefile)
 
 #if HSE_VALUE > 0
-    ELM_BoardInfo.BoardFlags |= BRD_Quartz_In_Use;
+    EXT_BoardInfo.BoardFlags |= BRD_Quartz_In_Use;
 #endif
 }
 
@@ -117,23 +119,23 @@ void control_init()
 // For OUT data requests (from the host) provide a buffer which will be filled and passed to control_vendor_OUT_data()
 // See "USB Tutorial.chm" in subfolder "Documentation"
 // This function is called from HAL_PCD_SetupStageCallback() -> USBD_LL_SetupStage() -> USBD_StdDevReq() -> USB_Setup() -> USB_Vendor_Request()
-// returns false on error and sets ELM_LastError.
+// returns false on error and sets EXT_LastError.
 // IMPORTANT: Read the comment for USB_Vendor_Request()
 bool control_setup_request(USBD_SetupReqTypedef *req)
 {
-    // GetLastError always sends a valid response even if the ElmüSoft protocol is not enabled or the host sends an invalid channel.
-    if (req->bRequest == ELM_ReqGetLastError)
+    // GetLastError always sends a valid response even if the extended protocol is not enabled or the host sends an invalid channel.
+    if (req->bRequest == EXT_ReqGetLastError)
     {
-        uint8_t last_err = ELM_LastError;
+        uint8_t last_err = EXT_LastError;
         USBD_CtlSendData(&last_err, 1);
         return true;
     }
 
-    // To enable the new ElmüSoft commands the host must send as the first command:
-    // GS_ReqSetDeviceMode with GS_ModeReset and ELM_DevFlagProtocolElmue.
-    if (req->bRequest >= ELM_ReqFIRST && !GLB_ProtoElmue)
+    // To enable the extended commands the host must send as the first command:
+    // GS_ReqSetDeviceMode with GS_ModeReset and EXT_DevFlagProtocolExt.
+    if (req->bRequest >= EXT_ReqFIRST && !GLB_ProtoExt)
     {
-        ELM_LastError = FBK_InvalidCommand;
+        EXT_LastError = FBK_InvalidCommand;
         return false; // stall endpoint 0
     }
 
@@ -145,17 +147,17 @@ bool control_setup_request(USBD_SetupReqTypedef *req)
     switch (req->bRequest)
     {
         // req->wValue is the pin ID
-        case ELM_ReqGetPinStatus:
+        case EXT_ReqGetPinStatus:
             pin_id = req->wValue;
             break;
 
         // req->wValue is the flash segment
-        case ELM_ReqReadFlash:
-        case ELM_ReqWriteFlash:
+        case EXT_ReqReadFlash:
+        case EXT_ReqWriteFlash:
             flash_addr = system_get_flash_addr(req->wValue);
             if (flash_addr == 0) // invalid segment
             {
-                ELM_LastError = FBK_ParamOutOfRange; // segment is occupied by firmware
+                EXT_LastError = FBK_ParamOutOfRange; // segment is occupied by firmware
                 return false; // stall endpoint 0
             }
             break;
@@ -164,8 +166,8 @@ bool control_setup_request(USBD_SetupReqTypedef *req)
         case GS_ReqSetHostFormat:
         case GS_ReqGetDeviceVersion:
         case GS_ReqGetTimestamp:
-        case ELM_ReqSetPinStatus:
-        case ELM_ReqGetBoardInfo:
+        case EXT_ReqSetPinStatus:
+        case EXT_ReqGetBoardInfo:
             // if the channel is valid, use it for flashing the correct LED, otherwise fix it.
             channel = MIN(req->wValue, CHANNEL_COUNT - 1);
             break;
@@ -175,7 +177,7 @@ bool control_setup_request(USBD_SetupReqTypedef *req)
             channel = req->wValue;
             if (channel >= CHANNEL_COUNT)
             {
-                ELM_LastError = FBK_InvalidParameter;
+                EXT_LastError = FBK_InvalidParameter;
                 return false; // stall endpoint 0
             }
             break;
@@ -186,7 +188,7 @@ bool control_setup_request(USBD_SetupReqTypedef *req)
     if (!can_is_open(channel))
         led_flash_RX(channel); // Flash the Rx LED shortly for 15 ms
 
-    ELM_LastError = FBK_Success; // reset error from the last command
+    EXT_LastError = FBK_Success; // reset error from the last command
 
     // ------- OUT: Host -> Device (error checking in next function) --------
 
@@ -212,32 +214,32 @@ bool control_setup_request(USBD_SetupReqTypedef *req)
             case GS_ReqSetTermination:
                 min_len = sizeof(uint32_t);
                 break;
-            case ELM_ReqSetFilter:
+            case EXT_ReqSetFilter:
                 min_len = sizeof(kFilter);
                 break;
-            case ELM_ReqSetBusLoadReport:
+            case EXT_ReqSetBusLoadReport:
                 min_len = sizeof(uint8_t);
                 break;
-            case ELM_ReqSetPinStatus:
+            case EXT_ReqSetPinStatus:
                 min_len = sizeof(kPinStatus);
                 break;
-            case ELM_ReqWriteFlash:
+            case EXT_ReqWriteFlash:
                 if (req->wLength > MAX_FLASH_DATA_LEN)
                 {
-                    ELM_LastError = FBK_ParamOutOfRange;
+                    EXT_LastError = FBK_ParamOutOfRange;
                     return false; // stall endpoint 0
                 }
                 min_len = req->wLength;
                 break;
             default:
-                ELM_LastError = FBK_InvalidCommand;
+                EXT_LastError = FBK_InvalidCommand;
                 return false; // stall endpoint 0
         }
 
         if (req->wLength < min_len)
         {
             // host has sent incomplete OUT data
-            ELM_LastError = FBK_InvalidParameter;
+            EXT_LastError = FBK_InvalidParameter;
             return false; // stall endpoint 0
         }
 
@@ -301,7 +303,7 @@ bool control_setup_request(USBD_SetupReqTypedef *req)
                 bool bEnabled;
                 if (!can_get_termination(channel, &bEnabled))
                 {
-                    ELM_LastError = FBK_UnsupportedFeature;
+                    EXT_LastError = FBK_UnsupportedFeature;
                     return false; // the board cannot switch on/off the termination resistor
                 }
                 value32 = bEnabled ? GS_TerminationON : GS_TerminationOFF;
@@ -309,11 +311,11 @@ bool control_setup_request(USBD_SetupReqTypedef *req)
                 len = sizeof(uint32_t);
                 break;
             }
-            case ELM_ReqGetBoardInfo:
-                src = &ELM_BoardInfo;
+            case EXT_ReqGetBoardInfo:
+                src = &EXT_BoardInfo;
                 len = sizeof(kBoardInfo);
                 break;
-            case ELM_ReqGetPinStatus:
+            case EXT_ReqGetPinStatus:
                 // ePinID must be transmitted in wValue
                 // Normally wValue transmits the channel index, but processor pins do not depend on channels.
                 switch (pin_id)
@@ -323,21 +325,21 @@ bool control_setup_request(USBD_SetupReqTypedef *req)
                         eOptionStatus status = system_is_option_enabled(OPT_BOOT0_Enable);
                         if (status == Option_Unavailable)
                         {
-                            ELM_LastError = FBK_UnsupportedFeature;
+                            EXT_LastError = FBK_UnsupportedFeature;
                             return false;
                         }
                         value16 = (status == Option_Active) ? PINST_Enabled : 0;
                         break;
                     }
                     default:
-                        ELM_LastError = FBK_InvalidParameter;
+                        EXT_LastError = FBK_InvalidParameter;
                         return false;
                 }
                 src = &value16;
                 len = sizeof(uint16_t);
                 break;
 
-            case ELM_ReqReadFlash:
+            case EXT_ReqReadFlash:
                 // The first 2 bytes of the flash segment contain the length of the data
                 src = (void*)(flash_addr + 2);
                 len = ((uint16_t*)flash_addr)[0];
@@ -347,7 +349,7 @@ bool control_setup_request(USBD_SetupReqTypedef *req)
                 break;
 
             default:
-                ELM_LastError = FBK_InvalidCommand;
+                EXT_LastError = FBK_InvalidCommand;
                 return false; // stall endpoint 0
         }
 
@@ -369,9 +371,9 @@ bool control_setup_request(USBD_SetupReqTypedef *req)
 // The HAL does not allow to stall endpoint 0 in this stage anymore.
 // If the host has sent invalid data for BitTiming or for a Filter we have no way to inform the host about this error.
 // Calling  USBD_CtlError() in this stage will not stall the endpoint. This is EXTREMLY stupid.
-// So the ONLY way to transmit errors of SETUP requests to the host is with the new ElmüSoft protocol and command ELM_ReqGetLastError.
-// The host must call ELM_ReqGetLastError after each SETUP request to check for errors!
-// See subfolder SampleApplication, this is very easy.
+// So the ONLY way to transmit errors of SETUP requests to the host is with the extended protocol and command EXT_ReqGetLastError.
+// The host must call EXT_ReqGetLastError after each SETUP request to check for errors!
+// See folder Samples, this is very easy.
 void control_setup_OUT_data()
 {
     uint8_t channel = last_setup.wValue; // wValue has already been checked to be valid.
@@ -386,7 +388,7 @@ void control_setup_OUT_data()
             // return an error if the host requests big endian.
             uint32_t* format = (uint32_t*)ep0_buf;
             if (*format != 0xbeef)
-                ELM_LastError = FBK_UnsupportedFeature;
+                EXT_LastError = FBK_UnsupportedFeature;
             return;
         }
         case GS_ReqSetBitTiming:   // set CAN classic and CAN FD nominal baudrate + samplepoint
@@ -394,7 +396,7 @@ void control_setup_OUT_data()
         {
             bool set_data = (last_setup.bRequest == GS_ReqSetBitTimingFD);
             kBitTiming* timing = (kBitTiming*)ep0_buf;
-            ELM_LastError = can_set_bit_timing(channel, set_data, timing->brp, timing->prop + timing->seg1, timing->seg2, timing->sjw);
+            EXT_LastError = can_set_bit_timing(channel, set_data, timing->brp, timing->prop + timing->seg1, timing->seg2, timing->sjw);
             return;
         }
         case GS_ReqSetDeviceMode:
@@ -404,33 +406,33 @@ void control_setup_OUT_data()
             kDeviceMode* dev_Mode = (kDeviceMode*)ep0_buf;
             if (dev_Mode->mode != GS_ModeStart && dev_Mode->mode != GS_ModeReset)
             {
-                ELM_LastError = FBK_InvalidParameter;
+                EXT_LastError = FBK_InvalidParameter;
                 return;
             }
             if (dev_Mode->mode == GS_ModeStart)
             {
                 if (can_is_open(channel))
                 {
-                    ELM_LastError = FBK_AdapterMustBeClosed;
+                    EXT_LastError = FBK_AdapterMustBeClosed;
                     return;
                 }
                 // The flag GS_DevFlagCAN_FD is superfluous for this command.
                 // CAN FD is enabled automatically as soon as a data bitrate has been set with GS_ReqSetBitTimingFD.
                 if ((dev_Mode->flags & GS_DevFlagCAN_FD) > 0 && !can_using_FD(channel))
                 {
-                    ELM_LastError = FBK_BaudrateNotSet; // CAN FD data bitrate not set --> CAN FD not possible
+                    EXT_LastError = FBK_BaudrateNotSet; // CAN FD data bitrate not set --> CAN FD not possible
                     return;
                 }
             }
 
             // ------------------------- 2.) Set Flags -------------------------------------
 
-            // GLB_ProtoElmue must be a global variable for all channels.
-            // See comment for variable GLB_ProtoElmue in buffer.c
+            // GLB_ProtoExt must be a global variable for all channels.
+            // See comment for variable GLB_ProtoExt in buffer.c
             if (!can_is_any_open())
-                GLB_ProtoElmue = false;
+                GLB_ProtoExt = false;
 
-            if (dev_Mode->flags & ELM_DevFlagProtocolElmue) GLB_ProtoElmue = true;
+            if (dev_Mode->flags & EXT_DevFlagProtocolExt) GLB_ProtoExt = true;
 
             // ----------------
 
@@ -438,11 +440,11 @@ void control_setup_OUT_data()
             if (dev_Mode->flags & GS_DevFlagOneShot)   GLB_UserFlags[channel] &= ~USR_Retransmit;
             if (dev_Mode->flags & GS_DevFlagTimestamp) GLB_UserFlags[channel] |=  USR_Timestamp;
 
-            if (GLB_ProtoElmue)
+            if (GLB_ProtoExt)
             {
-                if (dev_Mode->flags & ELM_DevFlagSendUsbBlobs) GLB_UserFlags[channel] |= USR_SendBlobs;
+                if (dev_Mode->flags & EXT_DevFlagSendUsbBlobs) GLB_UserFlags[channel] |= USR_SendBlobs;
 
-                // When the ElmüSoft protocol is enabled, also debug messages and error reports are enabled by default.
+                // When the extended protocol is enabled, also debug messages and error reports are enabled by default.
                 for (int C=0; C<CHANNEL_COUNT; C++)
                 {
                     GLB_UserFlags[C] |= USR_DebugReport;
@@ -466,7 +468,7 @@ void control_setup_OUT_data()
                     if ((dev_Mode->flags & GS_DevFlagLoopback) > 0)
                         open_mode = FDCAN_MODE_EXTERNAL_LOOPBACK; // Send packets to CAN bus and Loopback Tx -> Rx
                 }
-                ELM_LastError = can_open(channel, open_mode);
+                EXT_LastError = can_open(channel, open_mode);
                 return;
             }
             if (dev_Mode->mode == GS_ModeReset)
@@ -485,51 +487,51 @@ void control_setup_OUT_data()
         {
             uint32_t* termination = (uint32_t*)ep0_buf; // eTermination
             if (!can_set_termination(channel, *termination == GS_TerminationON))
-                ELM_LastError = FBK_UnsupportedFeature;
+                EXT_LastError = FBK_UnsupportedFeature;
             return;
         }
-        case ELM_ReqSetFilter:
+        case EXT_ReqSetFilter:
         {
             kFilter* filter = (kFilter*)ep0_buf;
             switch (filter->Operation)
             {
                 case FIL_HostClear:
-                    ELM_LastError = can_clear_host_filters(channel);
+                    EXT_LastError = can_clear_host_filters(channel);
                     return;
                 case FIL_HostPass_11:
-                    ELM_LastError = can_add_host_filter(channel, false, filter->Filter, filter->Mask);
+                    EXT_LastError = can_add_host_filter(channel, false, filter->Filter, filter->Mask);
                     return;
                 case FIL_HostPass_29:
-                    ELM_LastError = can_add_host_filter(channel, true,  filter->Filter, filter->Mask);
+                    EXT_LastError = can_add_host_filter(channel, true,  filter->Filter, filter->Mask);
                     return;
                 // ---------------------
                 case FIL_BridgeClear:
-                    ELM_LastError = can_set_bridge_filter(channel, filter->DestChannel, filter->Index, false, false, false, filter->Filter, filter->Mask);
+                    EXT_LastError = can_set_bridge_filter(channel, filter->DestChannel, filter->Index, false, false, false, filter->Filter, filter->Mask);
                     return;
                 case FIL_BridgePass_11:
-                    ELM_LastError = can_set_bridge_filter(channel, filter->DestChannel, filter->Index, true,  false, false, filter->Filter, filter->Mask);
+                    EXT_LastError = can_set_bridge_filter(channel, filter->DestChannel, filter->Index, true,  false, false, filter->Filter, filter->Mask);
                     return;
                 case FIL_BridgePass_29:
-                    ELM_LastError = can_set_bridge_filter(channel, filter->DestChannel, filter->Index, true,  true,  false, filter->Filter, filter->Mask);
+                    EXT_LastError = can_set_bridge_filter(channel, filter->DestChannel, filter->Index, true,  true,  false, filter->Filter, filter->Mask);
                     return;
                 case FIL_BridgeBlock_11:
-                    ELM_LastError = can_set_bridge_filter(channel, filter->DestChannel, filter->Index, true,  false, true,  filter->Filter, filter->Mask);
+                    EXT_LastError = can_set_bridge_filter(channel, filter->DestChannel, filter->Index, true,  false, true,  filter->Filter, filter->Mask);
                     return;
                 case FIL_BridgeBlock_29:
-                    ELM_LastError = can_set_bridge_filter(channel, filter->DestChannel, filter->Index, true,  true,  true,  filter->Filter, filter->Mask);
+                    EXT_LastError = can_set_bridge_filter(channel, filter->DestChannel, filter->Index, true,  true,  true,  filter->Filter, filter->Mask);
                     return;
                 default:
-                    ELM_LastError = FBK_InvalidParameter;
+                    EXT_LastError = FBK_InvalidParameter;
                     return;
             }
         }
-        case ELM_ReqSetBusLoadReport:
+        case EXT_ReqSetBusLoadReport:
         {
             uint8_t interval = ep0_buf[0];
-            ELM_LastError = can_enable_busload(channel, interval); // interval in 100 ms steps
+            EXT_LastError = can_enable_busload(channel, interval); // interval in 100 ms steps
             return;
         }
-        case ELM_ReqSetPinStatus:
+        case EXT_ReqSetPinStatus:
         {
             kPinStatus* pin_status = (kPinStatus*)ep0_buf;
 
@@ -537,15 +539,15 @@ void control_setup_OUT_data()
             // The pin is automatically enabled when entering DFU mode in dfu_switch_to_bootloader()
             if (pin_status->PinID == PINID_BOOT0 && pin_status->Operation == PINOP_Disable)
             {
-                ELM_LastError = system_set_option_bytes(OPT_BOOT0_Disable);
+                EXT_LastError = system_set_option_bytes(OPT_BOOT0_Disable);
                 return;
             }
-            ELM_LastError = FBK_InvalidParameter;
+            EXT_LastError = FBK_InvalidParameter;
             return;
         }
-        case ELM_ReqWriteFlash:
+        case EXT_ReqWriteFlash:
         {
-            ELM_LastError = system_write_flash(last_setup.wValue, ep0_buf, last_setup.wLength);
+            EXT_LastError = system_write_flash(last_setup.wValue, ep0_buf, last_setup.wLength);
             return;
         }
     }
@@ -566,8 +568,8 @@ void control_report_errors(uint8_t channel, uint32_t tick_now)
 
 void control_report_busload(uint8_t channel, uint8_t busload_percent)
 {
-    kBusloadElmue packet;
-    packet.header.size     = sizeof(kBusloadElmue);
+    kBusloadExt packet;
+    packet.header.size     = sizeof(kBusloadExt);
     packet.header.msg_type = MSG_Busload;
     packet.bus_load        = busload_percent;
 
@@ -577,26 +579,26 @@ void control_report_busload(uint8_t channel, uint8_t busload_percent)
 // Send a debug message. Maximum length is 78 characters.
 // The message may contain "\n" for multi-line output.
 // To make sure that you see all debug output the first command that you execute on each channel
-// should be GS_ReqSetDeviceMode with GS_ModeReset and ELM_DevFlagProtocolElmue.
+// should be GS_ReqSetDeviceMode with GS_ModeReset and EXT_DevFlagProtocolExt.
 // This closes the device if still open and enables debug output.
 // If the device has a legacy firmware it will ignore any flags that are passed with GS_ModeReset.
-// Only the new ElmüSoft firmware allows to set flags when closing the device.
+// Only the new CANable 2.5 firmware allows to set flags when closing the device.
 void control_send_debug_mesg(uint8_t channel, const char* message)
 {
-    // USR_DebugReport is only set if GLB_ProtoElmue == true
+    // USR_DebugReport is only set if GLB_ProtoExt == true
     if ((GLB_UserFlags[channel] & USR_DebugReport) == 0)
         return;
 
     int len = strlen(message);
-    if (len > sizeof(kHostFrameUnion) - sizeof(kStringElmue))
+    if (len > sizeof(kHostFrameUnion) - sizeof(kStringExt))
     {
         message = "*** Dbg msg too long"; // 20 chars
         len = 20;
     }
     
     kHostFrameUnion k_HostFrame; // size = 80 byte
-    kStringElmue* packet    = &k_HostFrame.String;
-    packet->header.size     = sizeof(kStringElmue) + len;
+    kStringExt* packet    = &k_HostFrame.String;
+    packet->header.size     = sizeof(kStringExt) + len;
     packet->header.msg_type = MSG_String;
     memcpy(packet->ascii_msg, message, len);
 

@@ -1,6 +1,8 @@
 /*
     The MIT License
     Copyright (c) 2025 ElmueSoft / Nakanishi Kiyomaro / Normadotcom
+    Modified by the CAN Bench contributors (2026): as modified, this file is licensed under the
+    AGPL-3.0-or-later with an additional permission for ST's USB library (see LICENSES.md).
     https://netcult.ch/elmue/CANable Firmware Update
 */
 
@@ -330,7 +332,7 @@ void can_process(uint8_t channel, uint32_t tick_now)
 
     // -------------------------- Tx Event ------------------------------------
 
-    // This was competely wrong in the original Candlelight firmware (fixed by Elmüsoft).
+    // This was competely wrong in the original Candlelight firmware (fixed in CANable 2.5).
     // Instead of sending a Tx Event to the host in the moment when the processor has really sent the packet to the CAN bus
     // they have sent a fake event immediately after dispatching the packet, no matter if it really was sent or not.
     FDCAN_TxEventFifoTypeDef tx_event;
@@ -528,7 +530,6 @@ void can_timer_100ms()
     // The bus load calculation is not exact because dynamic bit stuffing is not calculated in can_calc_bit_count_in_frame().
     // 1.) In a classic CAN frame one dynamic Stuff Bit (SB) is inserted after five equal payload bits.
     // 2.) In the CRC phase of a CAN FD frame there are Fix Stuff Bits (FSB) after every 4 payload bits.
-    // Study the oscilloscope captures of https://netcult.ch/elmue/oszi-Waveform-Analyzer
     // STUFFING_FACTOR adds 12.5% so the bus load is the same as on the oscilloscope.
     const uint32_t STUFFING_FACTOR = 1125;
 

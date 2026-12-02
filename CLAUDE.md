@@ -5,7 +5,13 @@ two firmwares from one code base, **Slcan** (USB CDC serial, ASCII protocol) and
 (gs_usb + ElmüSoft extensions, CAN FD), for STM32G431 / G473 / G0B1 boards. This fork is the
 firmware [CAN Bench](https://github.com/clawntl/can-bench) downloads and flashes, so its protocol
 must stay compatible with CAN Bench (`app/src/candle.rs`, `slcan.rs`, `dfu.rs` there); change both
-repos together. Firmware source is MIT (see the headers in `Firmware/`).
+repos together.
+
+**Licenses** ([LICENSES.md](LICENSES.md)): everything is AGPL-3.0-or-later; the firmware
+(`Firmware/`, makefiles) has an additional permission to combine with ST's SLA0044 USB stack
+(`LICENSE-ST-EXCEPTION`). Keep the original MIT / BSD copyright notices in file headers,
+`LICENSE-MIT` and `Samples/*/Source/License.txt`; the ST USB files stay SLA0044, `STM32/` Apache/BSD.
+New files: `SPDX-License-Identifier: AGPL-3.0-or-later`.
 
 ## Build
 
@@ -30,8 +36,14 @@ and, for behaviour, on real hardware. Say so when a change could not be tried on
 - `Build/bin2dfu.py` (.bin → DfuSe .dfu: target "Internal Flash", 0x08000000, 0483:DF11),
   `Build/build_all.sh`, `Build/bump_version.py`.
 - `STM32/`: CMSIS and HAL drivers, upstream copies — don't edit.
-- `Binary Files/`: upstream's prebuilt .dfu files (CAN Bench's fallback when there is no release).
-- `SampleApplication */`, `User & Developer Manual.htm`, `Documentation/`: upstream reference.
+- `Samples/C++`, `Samples/C#`, `Samples/Python`: upstream's Candlelight demo applications
+  (upstream calls them `SampleApplication C++` etc.).
+- `docs/`: our own documentation, written for this fork (getting started, adapters, CAN bus guide,
+  features, Slcan and Candlelight protocol references, troubleshooting, firmware development).
+  Protocol facts in it were checked against the source: when you change a command, request,
+  structure or behaviour, update the matching reference and `features.md` in the same change.
+  `docs/images/adapters/` has adapter photos and schematics, `docs/reference/` third-party datasheets.
+- Releases (built by CI) replace upstream's `Binary Files/` folder, which this fork removed.
 
 ## New board
 
@@ -44,7 +56,8 @@ Add `Build/Make_<MCU>_Candle_<Board>` and `..._Slcan_<Board>` (copy a similar on
 Never edit `FIRMWARE_VERSION` or tag by hand for a release. Add changes under `## Unreleased`
 in `CHANGELOG.md`, then Actions → **Release** → Run workflow (*today* sets `FIRMWARE_VERSION` to
 today's date → tag `vYY.MM.DD`). `.github/workflows/build.yml` builds on every push and only
-publishes when called by the Release workflow for a version that has no tag yet. CAN Bench reads
+publishes when called by the Release workflow for a version that has no tag yet. Pushes to other branches than
+`main` publish a pre-release `test-<branch>` (never "latest") that `canable-hwtest` tests. CAN Bench reads
 the `.dfu` assets of the latest release, so keep the file names.
 
 ## Conventions
@@ -55,4 +68,8 @@ the `.dfu` assets of the latest release, so keep the file names.
 - Follow the existing C style: 4-space indents, aligned declarations, `// ---` section comments,
   upstream naming (`GLB_` globals, `SET_` settings).
 - Prefer keeping changes small and close to upstream so upstream fixes can still be merged.
+  Upstream paths differ (see Layout): when merging upstream, map `Documentation/` →
+  `docs/reference/` and `SampleApplication X` → `Samples/X`; upstream's manual is not kept here.
+  Identifiers are renamed (`ELM_` → `EXT_`, `…Elmue` → `…Ext`); the USB manufacturer string is
+  `ADAPTER_MAKER`.
 - Commit messages: a short imperative summary line, then a body explaining what and why.

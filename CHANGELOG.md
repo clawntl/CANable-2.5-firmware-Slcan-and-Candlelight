@@ -6,6 +6,26 @@ turns that heading into the new version; the section becomes the release notes o
 
 ## Unreleased
 
+- **License: AGPL-3.0-or-later for everything, the firmware included**, with an additional
+  permission that allows combining the firmware with ST's USB library (`LICENSE-ST-EXCEPTION`). The
+  original MIT and BSD notices are kept.
+
+- **USB manufacturer string** is now the adapter's maker ("WeAct Studio", "MKS Makerbase",
+  "Jhoinrch", "DSD TECH", "BIGTREETECH", "Oleksii", "Openlight Labs"; "CANable" for Multiboard
+  builds, which run on adapters from several makers). New `ADAPTER_MAKER` in `Firmware/settings.h`.
+- Code names of the extended protocol are neutral now: `ELM_…` → `EXT_…`, `…Elmue` → `…Ext`
+  (e.g. `kTxFrameExt`, `EXT_DevFlagProtocolExt`), in the firmware and the C++, C# and Python
+  samples. The values sent over USB are unchanged, so existing host software keeps working.
+
+- **New documentation** in [docs/](docs/), written for this repository and organised by task:
+  getting started, adapters, CAN bus guide, features, Slcan and Candlelight protocol references
+  (checked against the source), troubleshooting and firmware development. It replaces the original
+  HTML manual.
+- Repository tidied up: `docs/` (documentation, adapter photos, reference datasheets), `Samples/` (demo
+  applications), a `LICENSE` file. The prebuilt `Binary Files/` folder is gone: download the
+  `.dfu` files from the releases.
+- Python demo: `run.sh` works again (its `cd` line was broken).
+
 ## v26.12.01 (2026-12-01)
 
 ## v26.11.19 (2026-12-01)

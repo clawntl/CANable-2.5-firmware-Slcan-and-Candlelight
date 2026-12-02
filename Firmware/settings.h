@@ -1,6 +1,8 @@
 /*
     The MIT License
     Copyright (c) 2025 ElmueSoft / Nakanishi Kiyomaro / Normadotcom
+    Modified by the CAN Bench contributors (2026): as modified, this file is licensed under the
+    AGPL-3.0-or-later with an additional permission for ST's USB library (see LICENSES.md).
     https://netcult.ch/elmue/CANable Firmware Update
 */
 
@@ -22,7 +24,7 @@
 // If command feedback is enabled these error codes are sent to the host.
 // This enum is used for Slcan and for Candlelight.
 // Slcan sends errors as "#1\r" which means FBK_InvalidCommand.
-// Candlelight sends errors with command ELM_ReqGetLastError.
+// Candlelight sends errors with command EXT_ReqGetLastError.
 typedef enum // sent as 8 bit
 {
     FBK_RetString = 1,            // The reponse has already been sent over USB --> no additional feedback. This is used only internally.
@@ -58,7 +60,7 @@ typedef enum // sent as 4 bit
 // These flags are reset after sending them once to the host
 // They are set again if the error is still present
 // Slcan sends this in the error report "EXXXXXXXX\r"
-// Candlelight sends this in a special error packet with a flag (legacy: CAN_ID_Error, ElmüSoft: MSG_Error)
+// Candlelight sends this in a special error packet with a flag (legacy: CAN_ID_Error, extended: MSG_Error)
 typedef enum // sent as 8 bit
 {
     APP_CanRxFail       = 0x01, // CAN packets arrive faster than the firmware can process them
@@ -96,6 +98,7 @@ typedef enum // sent as 8 bit
     #define ALLOW_DISABLE_BOOT0 1  // allow to disable pin BOOT0
 
 #elif defined(Jhoinrch)
+    #define ADAPTER_MAKER       "Jhoinrch"  // USB manufacturer string
 
     // Jhoinrch puts a 25 MHz quartz on all their boards since 2026
     #define MAX_CAN_BAUDRATE    10  // The CAN transceiver chip is an ADM 3050, see NOTE above.
@@ -106,6 +109,7 @@ typedef enum // sent as 8 bit
 
     // Maximum 24 characters!
     #define ADAPTER_NAME        "Openlight Labs"
+    #define ADAPTER_MAKER       "Openlight Labs"  // USB manufacturer string
 
     // OpenlightLabs has the Tx LED at pin B11
     #define LED_TX_PINS         GPIO_PIN_11
@@ -119,6 +123,7 @@ typedef enum // sent as 8 bit
 
     // Maximum 24 characters!
     #define ADAPTER_NAME        "MKS Makerbase V2.5"
+    #define ADAPTER_MAKER       "MKS Makerbase"  // USB manufacturer string
 
     // The MKS Makerbase V2.5 has a 8 MHz quartz
     #define MAX_CAN_BAUDRATE    10 // The CAN transceiver chip is an ADM 3050, see NOTE above.
@@ -137,6 +142,7 @@ typedef enum // sent as 8 bit
 
     // Maximum 24 characters!
     #define ADAPTER_NAME        "Oleksii Solo"
+    #define ADAPTER_MAKER       "Oleksii"  // USB manufacturer string
 
     // Oleksii puts a 8 MHz quartz on the single channel board
     #define LED_TX_PINS         GPIO_PIN_5
@@ -156,6 +162,7 @@ typedef enum // sent as 8 bit
 
     // Maximum 24 characters!
     #define ADAPTER_NAME        "Oleksii Dual"
+    #define ADAPTER_MAKER       "Oleksii"  // USB manufacturer string
 
     // Oleksii puts a 8 MHz quartz on the dual channel board
     // The board has 2 CAN connectors and creates 2 independent Candlelight USB interfaces.
@@ -184,6 +191,7 @@ typedef enum // sent as 8 bit
 
     // Maximum 24 characters!
     #define ADAPTER_NAME        "Oleksii CAN Bridge"
+    #define ADAPTER_MAKER       "Oleksii"  // USB manufacturer string
 
     // Oleksii puts a 8 MHz quartz on the triple channel board.
     // The board has 3 CAN channels and creates 3 independent Candlelight USB interfaces.
@@ -217,6 +225,7 @@ typedef enum // sent as 8 bit
 
     // Maximum 24 characters!
     #define ADAPTER_NAME        "WeAct Studio v1"
+    #define ADAPTER_MAKER       "WeAct Studio"  // USB manufacturer string
 
     // The WeActStudio USB2CANFD v1 has a STM32G0B1 processor and a 16 MHz quartz
     #define CHANNEL_COUNT       1
@@ -231,7 +240,7 @@ typedef enum // sent as 8 bit
     #define LED_TX_PORTS        GPIOA
     // The third LED is used by the WeAct firmware to show that the device is in firmware update mode.
     // But WeActStudio uses their own proprietary firmware updater which is CRAP and is erased when uploading this firmware.
-    // The ElmueSoft firmware uses the third LED as Power LED to show that the firmware is running (Off in DFU mode)
+    // The CANable 2.5 firmware uses the third LED as Power LED to show that the firmware is running (Off in DFU mode)
     #define LED_PWR_PIN         GPIO_PIN_2 // red
     #define LED_PWR_PORT        GPIOA
     // -------------------
@@ -243,6 +252,7 @@ typedef enum // sent as 8 bit
 
     // Maximum 24 characters!
     #define ADAPTER_NAME        "WeAct Studio v2"
+    #define ADAPTER_MAKER       "WeAct Studio"  // USB manufacturer string
 
     // The WeActStudio USB2CANFD v2 has a STM32G431 processor and a 16 MHz quartz
     #define LED_RX_PINS         GPIO_PIN_0
@@ -267,6 +277,7 @@ typedef enum // sent as 8 bit
 
     // Maximum 24 characters!
     #define ADAPTER_NAME        "Bigtreetech U2C v2"
+    #define ADAPTER_MAKER       "BIGTREETECH"  // USB manufacturer string
 
     // The BigTreeTech U2C v2 CAN adapter has a STM32G0B1 processor and a 8 MHz quartz.
     #define CHANNEL_COUNT       1
@@ -295,6 +306,7 @@ typedef enum // sent as 8 bit
     
     // Maximum 24 characters!
     #define ADAPTER_NAME        "DSD Tech C32A"
+    #define ADAPTER_MAKER       "DSD TECH"  // USB manufacturer string
     
     // DSD Tech puts a 25 MHz quartz on the SH-C32A
     #define LED_TX_PINS         GPIO_PIN_3  
@@ -327,6 +339,11 @@ typedef enum // sent as 8 bit
 // Maximum 24 characters!
 #ifndef ADAPTER_NAME
     #define ADAPTER_NAME        TARGET_BOARD
+#endif
+
+// USB manufacturer string: the adapter's maker. Boards built by several makers (Multiboard) say CANable.
+#ifndef ADAPTER_MAKER
+    #define ADAPTER_MAKER       "CANable"
 #endif
 
 // -------------------------------- LED's ------------------------------------

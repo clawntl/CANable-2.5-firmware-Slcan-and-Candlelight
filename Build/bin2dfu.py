@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Wrap a raw firmware .bin into an ST DfuSe .dfu file (UM0391).
 
-The layout matches the .dfu files in "Binary Files": one target "Internal Flash",
+The layout matches upstream's .dfu files: one target "Internal Flash",
 one element at 0x08000000, suffix VID 0483 / PID DF11 / bcdDevice 0x0200.
 
 usage: bin2dfu.py input.bin output.dfu [address]

@@ -1,6 +1,8 @@
 /*
     The MIT License
     Copyright (c) 2025 ElmueSoft / Nakanishi Kiyomaro / Normadotcom
+    Modified by the CAN Bench contributors (2026): as modified, this file is licensed under the
+    AGPL-3.0-or-later with an additional permission for ST's USB library (see LICENSES.md).
     https://netcult.ch/elmue/CANable Firmware Update
 */
 
@@ -16,8 +18,8 @@ typedef enum // 32 bit
     USR_TxEcho      = 0x02, // report packets to the host that have been sent successfully, for Candlelight set Tx marker = 0 to turn off echo
     USR_ReportESI   = 0x04, // report the ESI flag of received packets (Candlelight: always ON)
     USR_ErrorReport = 0x08, // report error status every 100 ms if it has changed, report unchanged errors every 3 seconds. (Candlelight: always ON)
-    USR_DebugReport = 0x10, // enable ASCII debug messages to the host (Candlelight: enabled with ELM_DevFlagProtocolElmue)
-    USR_Feedback    = 0x20, // enable feedback mode (return execution status of a command with enum eFeedback) (Candlelight uses ELM_ReqGetLastError instead)
+    USR_DebugReport = 0x10, // enable ASCII debug messages to the host (Candlelight: enabled with EXT_DevFlagProtocolExt)
+    USR_Feedback    = 0x20, // enable feedback mode (return execution status of a command with enum eFeedback) (Candlelight uses EXT_ReqGetLastError instead)
     USR_Timestamp   = 0x40, // send timestamps to the host
     USR_SendBlobs   = 0x80, // allow to send multiple CAN frames packed together in blobs over USB
     // --------------------
