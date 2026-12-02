@@ -31,7 +31,10 @@ bool usb_init()
 
 void usb_task()
 {
-    tud_task();
+    // tud_task() locks its event queue (USB interrupts off and on again) even when it is empty; this
+    // runs in every pass of the main loop, so first check without a lock whether anything is waiting.
+    if (tud_task_event_ready())
+        tud_task();
 }
 
 bool usb_is_suspended()
