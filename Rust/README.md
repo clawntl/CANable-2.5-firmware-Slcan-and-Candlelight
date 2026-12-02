@@ -34,6 +34,7 @@ if let Some((kind, board)) = canable25::boards::from_product("Candlelight 2.5 - 
 ```
 
 Cargo pins the commit in `Cargo.lock`; `cargo update -p canable25` moves to the newest one.
+CAN Bench pins a commit on `main` with `rev` instead, so its builds don't depend on a branch.
 
 Working on the crate and CAN Bench at the same time: with both repositories side by side, put this
 in CAN Bench's `app/.cargo/config.toml` (not committed) to build against your checkout:

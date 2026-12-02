@@ -252,7 +252,7 @@ tested: STM32G473 boards, adapters of other makers, Windows, flashing from CAN B
 [`Rust/`](../Rust/) holds `canable25`, the host side of both protocols, of DFU flashing and of the board
 table, as a Rust library. CAN Bench depends on it, so a protocol change is one change here: firmware,
 crate and documentation together, tested by CI before it can be released. Then CAN Bench is updated to
-the new crate (`cargo update -p canable25`). Run its tests with `cd Rust && cargo test`. Details:
+the new crate (set `rev` in its `app/Cargo.toml` to the commit on `main`, then `cargo update -p canable25`). Run its tests with `cd Rust && cargo test`. Details:
 [Rust/README.md](../Rust/README.md).
 
 ## Continuous integration and releases
