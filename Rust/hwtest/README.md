@@ -26,7 +26,7 @@ build. It flashes and tests the release and each branch, for Candlelight and Slc
 CAN Bench build take screenshots with the adapter. It ends with the release firmware on the adapter.
 With `--interactive` it asks you to unplug/replug the adapter and to sleep the computer — on the branch
 that changes USB (`claude/tinyusb`). On Linux it also tests SocketCAN when `can-utils` is installed
-(`sudo pacman -S can-utils`; it asks for your sudo password for `ip link`).
+(Arch / CachyOS: `paru -S can-utils` from the AUR; Debian / Ubuntu: `sudo apt install can-utils`; it asks for your sudo password for `ip link`).
 
 Result: `hwtest-<number>/report.md` — comparison tables first, ⚠ marks anything that changed or got
 slower, screenshots next to it. Leave out `--interactive` for a run without questions.
@@ -62,7 +62,7 @@ Add **`--interactive`** to also test what needs your hands (for the candidate fi
 replug three times, and sleep and wake the computer; the tool tells you when.
 
 On Linux add **`--socketcan`** to also test through the kernel driver (`can0`): needs `can-utils`
-(`sudo pacman -S can-utils`) and asks for your sudo password for `ip link`.
+(Arch / CachyOS: `paru -S can-utils` from the AUR) and asks for your sudo password for `ip link`.
 
 Add **`--can-bench /path/to/can-bench`** to get screenshots of CAN Bench with your adapter at the end
 (firmware page with the auto-selected file and photo, terminal opened, updates window) — look at them.

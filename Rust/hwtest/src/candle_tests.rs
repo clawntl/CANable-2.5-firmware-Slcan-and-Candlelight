@@ -360,7 +360,7 @@ pub fn socketcan(run: &mut Run, key: &str) {
         return;
     }
     if !(have("ip") && have("candump") && have("cangen")) {
-        return run.add("SocketCAN (gs_usb)", Status::Skip, "install can-utils (candump, cangen) to run this test");
+        return run.add("SocketCAN (gs_usb)", Status::Skip, "install can-utils (candump, cangen) to run this test – Arch / CachyOS: paru -S can-utils (AUR), Debian / Ubuntu: sudo apt install can-utils");
     }
     // find the canX interface of this adapter: /sys/class/net/canX/device/../serial
     std::thread::sleep(Duration::from_secs(2));
