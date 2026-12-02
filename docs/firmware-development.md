@@ -160,8 +160,10 @@ the new crate (`cargo update -p canable25`). Run its tests with `cd Rust && carg
 
 [`.github/workflows/build.yml`](../.github/workflows/build.yml) builds every board on each push and pull
 request (toolchain packages and compiler output are cached), keeps the `.dfu` files as a workflow
-artifact, and tests the host crate on Linux, Windows and macOS. It never publishes by itself, and a
-release needs both to pass.
+artifact, and tests the host crate on Linux, Windows and macOS. A release needs both to pass.
+Pushes to branches other than `main` also publish their files as a pre-release `test-<branch>`
+(replaced on every push) for testing; it is never "latest", so CAN Bench ignores it. Nothing else is
+published without the Release workflow.
 
 To release:
 
