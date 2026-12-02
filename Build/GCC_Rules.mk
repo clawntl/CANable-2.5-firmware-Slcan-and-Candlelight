@@ -86,7 +86,7 @@ INCLUDES  = -ISTM32/CMSIS
 INCLUDES += -I$(DRIVER_PATH)/Inc
 INCLUDES += -I$(CONFIG_DIR)
 INCLUDES += -IFirmware
-INCLUDES += -IFirmware/USB
+INCLUDES += -ITinyUSB/src
 INCLUDES += -IFirmware/$(TARGET_FIRMWARE)
 
 # compile gcc flags
@@ -161,10 +161,18 @@ $(FIRM_BUILD_DIR):
 #######################################
 
 # list of common source files
-SOURCES = main.c system_$(MCU_SERIE).c system.c interrupts.c can.c error.c led.c dfu.c utils.c usb_ctrlreq.c usb_ioreq.c usb_core.c usb_lowlevel.c 
+SOURCES = main.c system_$(MCU_SERIE).c system.c interrupts.c can.c error.c led.c dfu.c utils.c usb_device.c
+
+# USB device stack: TinyUSB (MIT), an unmodified copy in TinyUSB/ (see TinyUSB/README.md)
+TUSB_SOURCES = tusb.c common/tusb_fifo.c device/usbd.c class/cdc/cdc_device.c \
+               portable/st/stm32_fsdev/dcd_stm32_fsdev.c portable/st/stm32_fsdev/fsdev_common.c
+TUSB_BUILD_DIR = $(BUILD_DIR)/TinyUSB
+TUSB_OBJECTS = $(addprefix $(TUSB_BUILD_DIR)/,$(notdir $(TUSB_SOURCES:.c=.o)))
+vpath %.c $(addprefix TinyUSB/src/,$(sort $(dir $(TUSB_SOURCES))))
 
 # list of user program objects
 OBJECTS = $(addprefix $(BUILD_DIR)/,$(notdir $(SOURCES:.c=.o)))
+OBJECTS += $(TUSB_OBJECTS)
 # add an object for the startup code
 OBJECTS += $(BUILD_DIR)/startup_$(TARGET_MCU).o
 
@@ -186,6 +194,12 @@ $(BUILD_TRUNK).elf: $(OBJECTS) $(FIRM_OBJECTS) $(CUBELIB)
 
 $(BUILD_DIR)/%.o: Firmware/%.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c -o $@ $^
+
+$(TUSB_BUILD_DIR)/%.o: %.c | $(TUSB_BUILD_DIR)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$(TUSB_BUILD_DIR):
+	$(MKDIR) $@
 
 $(BUILD_DIR)/system_$(MCU_SERIE).o: $(CONFIG_DIR)/system_$(MCU_SERIE).c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c -o $@ $^

@@ -2,9 +2,8 @@
     The MIT License
     Copyright (c) 2025 ElmueSoft / Nakanishi Kiyomaro / Normadotcom
     Modified by the CAN Bench contributors (2026): as modified, this file is licensed under the
-    AGPL-3.0-or-later with an additional permission for ST's USB library (see LICENSES.md).
+    AGPL-3.0-or-later (see LICENSES.md).
     https://netcult.ch/elmue/CANable Firmware Update
-    TODO: Check IRQ handling which seems wrong.
 */
 
 #include "usb_interface.h"
@@ -19,8 +18,8 @@ extern eUserFlags GLB_UserFlags[CHANNEL_COUNT];
 
 // ----- Member
 cdc_tx_buf   buf_cdc_tx = {0};
-cdc_rx_buf   buf_cdc_rx = {0};
 can_tx_buf   buf_can_tx[CHANNEL_COUNT] = {0};
+uint32_t     cdc_tx_sent = 0; // bytes of the buffer being sent that USB has already taken
 char         slcan_str[SLCAN_MTU];
 uint8_t      slcan_str_index = 0;
 
@@ -44,17 +43,16 @@ void buf_clear_fifos(uint8_t channel, bool clear_can, bool clear_host)
 // This function is called approx 100 times in one millisecond from the main loop
 void buf_process(uint8_t channel, uint32_t tick_now)
 {
-    // disable interrupts because buf_cdc_rx.head is modified in the interrupt callback CDC_Receive_FS()
-    system_disable_irq();
-    uint32_t tmp_head = buf_cdc_rx.head;
-    system_enable_irq();
-    
-    if (buf_cdc_rx.tail != tmp_head)
+    // Characters from the host (TinyUSB keeps them in its FIFO until they are read here;
+    // when the FIFO is full the host waits, so nothing is lost)
+    uint8_t  rx_data[CDC_DATA_FS_MAX_PACKET_SIZE];
+    uint32_t rx_len = usb_cdc_read(rx_data, sizeof(rx_data));
+    if (rx_len > 0)
     {
         // Fill up slcan_str until a carriage return is found, then parse the command
-        for (uint32_t i = 0; i < buf_cdc_rx.msglen[buf_cdc_rx.tail]; i++)
+        for (uint32_t i = 0; i < rx_len; i++)
 	    {
-            if (buf_cdc_rx.data[buf_cdc_rx.tail][i] == '\r')
+            if (rx_data[i] == '\r')
             {
                 control_parse_command(slcan_str, slcan_str_index);
                 slcan_str_index = 0;
@@ -67,14 +65,9 @@ void buf_process(uint8_t channel, uint32_t tick_now)
                     error_assert(channel, APP_UsbInOverflow, false);
                     slcan_str_index = 0;
                 }
-                slcan_str[slcan_str_index++] = buf_cdc_rx.data[buf_cdc_rx.tail][i];
+                slcan_str[slcan_str_index++] = rx_data[i];
             }
         }
-
-        // Move on to next buffer
-        system_disable_irq();
-        buf_cdc_rx.tail = (buf_cdc_rx.tail + 1) % BUF_CDC_RX_NUM_BUFS;
-        system_enable_irq();
     }
 
     // Process CDC transmit buffer
@@ -88,16 +81,18 @@ void buf_process(uint8_t channel, uint32_t tick_now)
         }
     }
     
-    system_disable_irq();
+    // Hand the oldest full buffer to USB, as much as TinyUSB's transmit FIFO takes per pass
     uint32_t new_tail = (buf_cdc_tx.tail + 1) % BUF_CDC_TX_NUM_BUFS;
     if (new_tail != buf_cdc_tx.head)
     {
-        if (CDC_Transmit_FS((uint8_t *)buf_cdc_tx.data[new_tail], buf_cdc_tx.msglen[new_tail]) == USBD_OK)
+        uint32_t len = buf_cdc_tx.msglen[new_tail];
+        cdc_tx_sent += usb_cdc_write((uint8_t*)buf_cdc_tx.data[new_tail] + cdc_tx_sent, len - cdc_tx_sent);
+        if (cdc_tx_sent >= len)
         {
+            cdc_tx_sent = 0;
             buf_cdc_tx.tail = new_tail;
         }
     }
-    system_enable_irq();
     
     // ------ Process can transmit buffer
     

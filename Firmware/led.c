@@ -2,7 +2,7 @@
     The MIT License
     Copyright (c) 2025 ElmueSoft / Nakanishi Kiyomaro / Normadotcom
     Modified by the CAN Bench contributors (2026): as modified, this file is licensed under the
-    AGPL-3.0-or-later with an additional permission for ST's USB library (see LICENSES.md).
+    AGPL-3.0-or-later (see LICENSES.md).
     https://netcult.ch/elmue/CANable Firmware Update
 */
 
@@ -10,6 +10,7 @@
 #include "led.h"
 #include "can.h"
 #include "error.h"
+#include "usb_device.h"
 
 // Duration in ms of a short flash when a CAN packet was received / sent
 // The LEDs are very bright. If the ON time is too long it seems as if it does not go off.
@@ -94,6 +95,15 @@ void led_power_down()
 
 // Blink Rx + Tx LEDs of all channels alternatingly on power on.
 // This is a blocking function by purpose.
+// Waits ms milliseconds while USB keeps being served (USB events are handled in the main loop,
+// and the host enumerates the adapter while it blinks after power-on).
+static void delay_serving_usb(uint32_t ms)
+{
+    uint32_t start = HAL_GetTick();
+    while (HAL_GetTick() - start < ms)
+        usb_task();
+}
+
 void led_blink_power_on()
 {   
     uint8_t i;
@@ -103,13 +113,13 @@ void led_blink_power_on()
         {
             led_set_alternate(C, true);
         }       
-        HAL_Delay(POWER_ON_DURATION);        
+        delay_serving_usb(POWER_ON_DURATION);
         
         for (int C=0; C<CHANNEL_COUNT; C++)
         {
             led_set_alternate(C, false);
         }
-        HAL_Delay(POWER_ON_DURATION);
+        delay_serving_usb(POWER_ON_DURATION);
     }
 }
 

@@ -6,9 +6,13 @@ turns that heading into the new version; the section becomes the release notes o
 
 ## Unreleased
 
-- **License: AGPL-3.0-or-later for everything, the firmware included**, with an additional
-  permission that allows combining the firmware with ST's USB library (`LICENSE-ST-EXCEPTION`). The
-  original MIT and BSD notices are kept.
+- **New USB stack: TinyUSB.** Both firmwares now use [TinyUSB](https://github.com/hathach/tinyusb)
+  (MIT) instead of code derived from ST's USB library, whose license was not open source. Hosts see the
+  same device: the descriptors, endpoints, requests and Windows driver installation are unchanged. USB
+  is now serviced in the main loop instead of in interrupts.
+- **License: AGPL-3.0-or-later for everything, the firmware included.** With the ST USB code gone, the
+  extra permission for it (`LICENSE-ST-EXCEPTION`) is no longer needed. The original MIT and BSD
+  notices are kept.
 
 - **USB manufacturer string** is now the adapter's maker ("WeAct Studio", "MKS Makerbase",
   "Jhoinrch", "DSD TECH", "BIGTREETECH", "Oleksii", "Openlight Labs"; "CANable" for Multiboard

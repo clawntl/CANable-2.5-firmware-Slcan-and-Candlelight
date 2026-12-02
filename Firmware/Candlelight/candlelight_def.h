@@ -3,7 +3,7 @@
     Implemenatation of Legacy USB GS Class (Geschwister Schneider) and the extended CANable 2.5 protocol
     Copyright (c) 2025 ElmueSoft / Hubert Denkmair
     Modified by the CAN Bench contributors (2026): as modified, this file is licensed under the
-    AGPL-3.0-or-later with an additional permission for ST's USB library (see LICENSES.md).
+    AGPL-3.0-or-later (see LICENSES.md).
     https://netcult.ch/elmue/CANable Firmware Update
     
     The enums and structs of the Linux Kernel GS driver can be found here:

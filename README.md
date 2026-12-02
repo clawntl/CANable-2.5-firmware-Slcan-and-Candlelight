@@ -82,23 +82,16 @@ Details, Windows and releases: [Firmware development](docs/firmware-development.
 | `Firmware/` | Firmware source: common code, `Candlelight/`, `Slcan/` |
 | `Build/` | Makefiles (one per firmware and board), `build_all.sh`, `bin2dfu.py`, `bump_version.py` |
 | `STM32/` | CMSIS and STM32 HAL drivers |
+| `TinyUSB/` | USB device stack ([TinyUSB](https://github.com/hathach/tinyusb)) |
 | `Samples/` | Host demo applications |
 | `docs/` | Documentation, adapter photos and schematics, reference datasheets |
-
-## Future plans
-
-- **Replace the USB stack.** The firmware's USB code is derived from ST's USB device library, which
-  is under ST's SLA0044 license (ST microcontrollers only). Today the firmware's AGPL license carries
-  an exception for it. Replacing it with a stack under an open license (for example TinyUSB, MIT) would
-  make the whole firmware plain AGPL.
 
 ## Credits and license
 
 Based on the CANable 2.5 firmware by ElmüSoft, which builds on the Candlelight firmware (Hubert
 Denkmair) and the CANable Slcan firmware (Normadotcom).
 
-This repository is licensed under the **AGPL-3.0-or-later** ([LICENSE](LICENSE)). The firmware has an
-additional permission to be combined with ST's USB library ([LICENSE-ST-EXCEPTION](LICENSE-ST-EXCEPTION)),
-which keeps ST's SLA0044 license; the STM32 drivers keep their Apache / BSD licenses. The original MIT
-and BSD notices are kept ([LICENSE-MIT](LICENSE-MIT), `Samples/*/Source/License.txt`). Details:
+This repository is licensed under the **AGPL-3.0-or-later** ([LICENSE](LICENSE)). The USB stack is
+[TinyUSB](https://github.com/hathach/tinyusb) (MIT); the STM32 drivers keep their Apache / BSD licenses.
+The original MIT and BSD notices are kept ([LICENSE-MIT](LICENSE-MIT), `Samples/*/Source/License.txt`). Details:
 [LICENSES.md](LICENSES.md).

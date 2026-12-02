@@ -71,7 +71,8 @@ Firmware/
   led.c           LED patterns
   dfu.c           switching to the ROM bootloader (with a 300 ms delay, re-enabling BOOT0 first)
   utils.c         parsing, DLC ↔ length, bit timing limits
-  usb_*.c / .h    USB device stack (from ST, see below)
+  usb_device.c    USB start-up, interrupts, suspend, common strings (on TinyUSB, see below)
+  tusb_config.h   TinyUSB settings
   Candlelight/    gs_usb device class (usb_class.c: descriptors, MS OS descriptors, DFU run-time
                   interface), control requests (control.c), frame encoding and USB buffers (buffer.c),
                   protocol definitions (candlelight_def.h)
@@ -79,14 +80,17 @@ Firmware/
                   text frame encoding (buffer.c)
 STM32/            CMSIS and HAL drivers per processor family; Config/ holds linker scripts, start-up
                   code and the HAL configuration
+TinyUSB/          the USB device stack (an unmodified TinyUSB release)
 Build/            GCC_Rules.mk (shared rules, FIRMWARE_VERSION), Make_<MCU>_<Candle|Slcan>_<Board>
 ```
 
 The main loop runs about 100 times per millisecond and services one channel per pass: LEDs, USB
 buffers (host → CAN and CAN → host), the CAN controller's receive FIFOs and error state, plus a 100 ms
-timer for busload and DFU. USB transfers are handled in interrupts, which fill buffers that the main loop
-processes; received CAN frames are polled from the controller's FIFOs by the main loop. If USB is
-suspended (computer asleep), the loop idles with the LEDs off.
+timer for busload and DFU. USB is serviced at the start of every pass (`usb_task()`): the USB interrupt
+only records events, and TinyUSB runs control requests and finished transfers from there. So the main
+loop must never block; a wait has to keep calling `usb_task()` (as the power-on blink does). Received CAN
+frames are polled from the controller's FIFOs by the main loop. If USB is suspended (computer asleep), the
+loop idles with the LEDs off.
 
 ## Adding a board
 
@@ -130,11 +134,27 @@ stops with "Quartz frequency not implemented" otherwise).
 
 ## The USB stack
 
-The USB device stack (`usb_core`, `usb_ctrlreq`, `usb_ioreq`, `usb_lowlevel`, `usb_def.h` and the Slcan
-CDC class) is derived from ST's USB device library. It runs from interrupts and calls between eleven
-files; a good introduction to SETUP requests, endpoints and stalls is the USB tutorial in
-[reference/](reference/). These files are under ST's SLA0044 license (see [LICENSES.md](../LICENSES.md));
-replacing them with an openly licensed stack is on the README's future plans.
+Both firmwares use [TinyUSB](https://github.com/hathach/tinyusb) (MIT), copied unmodified into
+[`TinyUSB/`](../TinyUSB/) (version and contents in its README) and configured in `Firmware/tusb_config.h`.
+It replaced a stack derived from ST's USB device library, whose license was not open source.
+
+- **Common** (`Firmware/usb_device.c`): enables the USB clock and starts TinyUSB, forwards the USB
+  interrupts, tracks suspend (closing the CAN channels, as before), and answers the language,
+  manufacturer (`ADAPTER_MAKER`), product and serial number strings.
+- **Candlelight** (`Firmware/Candlelight/usb_class.c`): a TinyUSB class driver. It owns the Candlelight
+  interfaces (bulk endpoints `0x81`/`0x02`, `0x83`/`0x04`, `0x85`/`0x06`) and the DFU run-time interface.
+  TinyUSB passes every vendor request to `tud_vendor_control_xfer_cb()`, which answers the Microsoft OS
+  descriptor requests and hands the Candlelight requests to `control.c`; class requests to the DFU
+  interface (detach, status) are answered by the driver. `control.c` answers a request with
+  `usb_ctl_send()` / `usb_ctl_receive()`, and gets OUT data in `control_setup_OUT_data()`.
+- **Slcan** (`Firmware/Slcan/`): TinyUSB's CDC ACM class with the same descriptors as before;
+  `usb_interface.c` reads commands from its receive FIFO and feeds the 4 kB transmit buffers into its
+  transmit FIFO.
+
+The descriptors are byte-for-byte the same as with the old stack, so existing drivers, Windows driver
+bindings (MS OS descriptors) and host software see no difference. Keep it that way: a changed descriptor
+makes Windows install drivers again. A good introduction to SETUP requests, endpoints and stalls is the
+USB tutorial in [reference/](reference/).
 
 ## Versions
 
