@@ -40,7 +40,12 @@
 #if defined(Slcan)
     #define CFG_TUD_CDC             1
     #define CFG_TUD_CDC_EP_BUFSIZE  64
-    #define CFG_TUD_CDC_RX_BUFSIZE  512   // commands from the host
+    #define CFG_TUD_CDC_RX_BUFSIZE  1024  // commands from the host
+    // One receive transfer spans up to 512 bytes (8 packets): the driver re-arms the endpoint for the
+    // next packet in the interrupt, and the data is readable from the FIFO packet by packet. With one
+    // packet per transfer the endpoint stays closed (NAK) until the main loop re-arms it, which held
+    // the host back to one packet per main loop pass.
+    #define CFG_TUD_CDC_RX_EPSIZE   512
     #define CFG_TUD_CDC_TX_BUFSIZE  1024  // fed from the firmware's own 4 kB transmit buffers
 #else
     #define CFG_TUD_CDC             0
