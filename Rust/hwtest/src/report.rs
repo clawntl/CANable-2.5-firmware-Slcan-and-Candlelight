@@ -135,9 +135,18 @@ impl Report {
             for cc in &c.checks {
                 let bc = b.get(&cc.name);
                 let (bv, cv, flag) = match (bc.and_then(|x| x.metric), cc.metric) {
+                    // only tested on the candidate (replug, sleep): nothing to compare
+                    _ if bc.is_none() => ("–".to_string(), cc.status.mark().to_string(), String::new()),
                     (Some((bv, unit, lower)), Some((cv, _, _))) => {
                         let change = if bv.abs() > 1e-9 { (cv - bv) / bv * 100.0 } else { 0.0 };
-                        let worse = if lower { change > 10.0 } else { change < -10.0 };
+                        // times (ms) vary from run to run: flag only clear differences
+                        let worse = if unit == "ms" {
+                            change > 25.0 && cv - bv > 150.0
+                        } else if lower {
+                            change > 10.0
+                        } else {
+                            change < -10.0
+                        };
                         (format!("{bv:.1} {unit}"), format!("{cv:.1} {unit}"), if worse { format!("⚠ {change:+.0} %") } else { format!("{change:+.0} %") })
                     }
                     _ => {
@@ -204,11 +213,14 @@ mod tests {
         b.add("Identify", Status::Pass, "");
         b.metric("Throughput", Status::Pass, 8000.0, "frames/s", false, "");
         b.add("USB: Product", Status::Info, "Candlelight 2.5 - X");
+        b.metric("Enter DFU mode", Status::Pass, 797.0, "ms", true, "");
         let mut c = Run::new("candidate Candlelight", "new.dfu");
         c.kind = "Candlelight".into();
         c.add("Identify", Status::Fail, "timeout");
+        c.metric("Enter DFU mode", Status::Pass, 895.0, "ms", true, "");
         c.metric("Throughput", Status::Pass, 6000.0, "frames/s", false, "");
         c.add("USB: Product", Status::Info, "Candlelight 2.5 - Y");
+        c.add("Replug 1: found again", Status::Pass, "");
         r.runs.push(b);
         r.runs.push(c);
         let md = r.markdown("t");
@@ -216,5 +228,7 @@ mod tests {
         assert!(md.contains("| Identify | PASS | FAIL | ⚠ differs |"));
         assert!(md.contains("⚠ -25 %"));
         assert!(md.contains("| USB: Product | INFO | INFO | ⚠ differs |"));
+        assert!(md.contains("| Replug 1: found again | – | PASS |  |"), "{md}");
+        assert!(md.contains("| Enter DFU mode | 797.0 ms | 895.0 ms | +12 % |"), "{md}");
     }
 }

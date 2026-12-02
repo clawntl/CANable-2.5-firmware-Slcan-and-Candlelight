@@ -230,6 +230,7 @@ fn loopback(run: &mut Run, intf: Interface, info: &candle::CandleInfo, t: &Test)
     let mut echoed: u8 = 0;
     let (mut echoes, mut received, mut bad_data, mut wrong_id, mut errors, mut busload) = (0u32, 0u32, 0u32, 0u32, Vec::<String>::new(), 0u8);
     let mut expect_rx: u32 = 0; // next sequence number expected back
+    let mut skipped: u32 = 0; // frames missing between received ones
     let mut usb_bytes: u64 = 0;
     let start = Instant::now();
     let mut done_sending = None;
@@ -277,11 +278,17 @@ fn loopback(run: &mut Run, intf: Interface, info: &candle::CandleInfo, t: &Test)
                                 }
                                 continue;
                             }
-                            let want = frame_for(t, expect_rx);
-                            if f.id != want.id || f.data != want.data || f.ext != want.ext {
+                            // in order? otherwise a frame in between was lost (look up to 64 ahead) or the data is wrong
+                            let same = |w: CanFrame| f.id == w.id && f.data == w.data && f.ext == w.ext;
+                            if same(frame_for(t, expect_rx)) {
+                                expect_rx += 1;
+                            } else if let Some(k) = (1..=64u32).find(|&k| same(frame_for(t, expect_rx + k))) {
+                                skipped += k;
+                                expect_rx += k + 1;
+                            } else {
                                 bad_data += 1;
+                                expect_rx += 1;
                             }
-                            expect_rx += 1;
                         }
                         candle::InMsg::Error { err_id, data } => {
                             let (txt, lvl) = candle::error_text(err_id, &data);
@@ -319,12 +326,13 @@ fn loopback(run: &mut Run, intf: Interface, info: &candle::CandleInfo, t: &Test)
     let expected_rx = if t.filter.is_some() { sent.div_ceil(2) } else { sent };
     let lost_rx = expected_rx.saturating_sub(received);
     let detail = format!(
-        "sent {sent}, echoes {echoes}, received {received}{}{}{}",
-        if bad_data > 0 { format!(", {bad_data} with wrong data/order") } else { String::new() },
+        "sent {sent}, echoes {echoes}, received {received}{}{}{}{}",
+        if skipped > 0 { format!(", {skipped} lost in between") } else { String::new() },
+        if bad_data > 0 { format!(", {bad_data} with wrong data") } else { String::new() },
         if wrong_id > 0 { format!(", {wrong_id} that the filter should have blocked") } else { String::new() },
         if errors.is_empty() { String::new() } else { format!(", errors: {}", errors.join("; ")) }
     );
-    let ok = lost_echo == 0 && lost_rx == 0 && bad_data == 0 && wrong_id == 0 && errors.is_empty();
+    let ok = lost_echo == 0 && lost_rx == 0 && skipped == 0 && bad_data == 0 && wrong_id == 0 && errors.is_empty();
     let status = if ok {
         Status::Pass
     } else if received == 0 && echoes == sent && t.filter.is_none() {

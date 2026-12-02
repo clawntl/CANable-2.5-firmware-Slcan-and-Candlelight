@@ -127,6 +127,7 @@ fn loopback(
     let (mut sent, mut echoes, mut received, mut bad_data, mut busload) = (0u32, 0u32, 0u32, 0u32, 0u32);
     let mut errors: Vec<String> = Vec::new();
     let mut expect_rx = 0u32;
+    let mut skipped = 0u32; // frames missing between received ones
     let mut marker: u8 = 0;
     let mut bytes: u64 = 0;
     let start = Instant::now();
@@ -167,11 +168,17 @@ fn loopback(
             }
             if let Some(f) = slcan::parse_frame(t) {
                 received += 1;
-                let want = frame_for(len, fd, expect_rx);
-                if f.id != want.id || f.data != want.data || f.ext != want.ext {
+                // in order? otherwise a frame in between was lost (look up to 64 ahead) or the data is wrong
+                let same = |w: CanFrame| f.id == w.id && f.data == w.data && f.ext == w.ext;
+                if same(frame_for(len, fd, expect_rx)) {
+                    expect_rx += 1;
+                } else if let Some(k) = (1..=64u32).find(|&k| same(frame_for(len, fd, expect_rx + k))) {
+                    skipped += k;
+                    expect_rx += k + 1;
+                } else {
                     bad_data += 1;
+                    expect_rx += 1;
                 }
-                expect_rx += 1;
             } else if t.starts_with('M') && t.len() <= 3 {
                 echoes += 1;
             } else if let Some(rest) = t.strip_prefix('L') {
@@ -202,7 +209,7 @@ fn loopback(
     s.pending.clear();
 
     errors.dedup();
-    let ok = echoes >= sent && received >= sent && bad_data == 0 && errors.is_empty();
+    let ok = echoes >= sent && received >= sent && skipped == 0 && bad_data == 0 && errors.is_empty();
     let status = if ok {
         Status::Pass
     } else if received == 0 && echoes >= sent {
@@ -211,8 +218,9 @@ fn loopback(
         Status::Fail
     };
     let detail = format!(
-        "sent {sent}, echoes {echoes}, received {received}{}{}",
-        if bad_data > 0 { format!(", {bad_data} with wrong data/order") } else { String::new() },
+        "sent {sent}, echoes {echoes}, received {received}{}{}{}",
+        if skipped > 0 { format!(", {skipped} lost in between") } else { String::new() },
+        if bad_data > 0 { format!(", {bad_data} with wrong data") } else { String::new() },
         if errors.is_empty() { String::new() } else { format!(", errors: {}", errors.join("; ")) }
     );
     if count > 0 {
