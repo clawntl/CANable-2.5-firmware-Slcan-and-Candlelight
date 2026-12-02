@@ -6,6 +6,9 @@ turns that heading into the new version; the section becomes the release notes o
 
 ## Unreleased
 
+- **Crate `canable25`**: Slcan writes may take up to 1 s instead of 5 ms. A short delay of the computer
+  could break them on Windows ("The semaphore timeout period has expired").
+
 ## v26.12.02 (2026-12-02)
 
 - **Rust crate `canable25`** in `Rust/`: the host side of the protocol (Candlelight, Slcan, DFU
