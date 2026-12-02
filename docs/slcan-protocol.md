@@ -20,6 +20,9 @@ are for: [Features](features.md).
   `/dev/cu.usbmodem*` on macOS. The serial baud rate setting is ignored.
 - Everything is ASCII. A command is **one character** (case-sensitive) followed by parameters and a
   carriage return `\r`. Hex digits may be upper or lower case.
+- Commands may be sent back to back, several in one USB packet. When the adapter's receive buffers are full the
+  host's write waits; no characters are lost. On STM32G0 they are executed more slowly
+  ([why](firmware-development.md#the-main-loop-and-the-can-fifos)).
 - On adapters with several CAN channels, a command for channel 2 starts with `&`, for channel 3 with
   `$` (`&O\r`). Everything the adapter sends about that channel carries the same prefix.
 - Columns below: **When** = the CAN channel must be *closed*, *open*, or *any*. **Since** = the

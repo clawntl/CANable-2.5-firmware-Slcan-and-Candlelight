@@ -22,7 +22,8 @@ Linux (what CI runs): `./Build/build_all.sh [OUT_DIR]` — compiles every `Build
 Windows: `Build.cmd` (MinGW + STM32 Cube CLT), as upstream.
 
 There are no unit tests; a change is checked by building **all** targets without new warnings
-and, for behaviour, on real hardware. Say so when a change could not be tried on an adapter.
+and, for behaviour, on real hardware (`canable-hwtest`, see `docs/firmware-development.md#testing`;
+compare speeds only between builds of the same compiler). Say so when a change could not be tried on an adapter.
 
 ## Layout
 
@@ -35,12 +36,13 @@ and, for behaviour, on real hardware. Say so when a change could not be tried on
 - `Build/bin2dfu.py` (.bin → DfuSe .dfu: target "Internal Flash", 0x08000000, 0483:DF11),
   `Build/build_all.sh`, `Build/bump_version.py`.
 - `STM32/`: CMSIS and HAL drivers, upstream copies — don't edit.
-- USB: `TinyUSB/` is a TinyUSB release with one local patch (double-buffered bulk OUT in the fsdev driver,
+- USB: `TinyUSB/` is a TinyUSB release with one local patch (double-buffered bulk OUT in the fsdev driver, no HP interrupt,
   see `TinyUSB/README.md`); don't edit it otherwise (settings in `Firmware/tusb_config.h`).
   `Firmware/usb_device.c` starts it and serves the common strings; `Firmware/Candlelight/usb_class.c`
   is a TinyUSB class driver (gs_usb + DFU run-time interfaces, MS OS descriptors), Slcan has its own
   CDC class driver (`Slcan/usb_class.c`). Bulk transfers are handled in the USB interrupt, other USB events in
   the main loop (`usb_task()`): never block the main loop (waits must call `usb_task()`).
+  The CAN FIFOs hold 3 elements and only the main loop empties them: keep per-frame code cheap.
   The descriptors must stay byte-for-byte compatible: hosts and Windows driver bindings depend on them.
 - `Samples/C++`, `Samples/C#`, `Samples/Python`: upstream's Candlelight demo applications
   (upstream calls them `SampleApplication C++` etc.).

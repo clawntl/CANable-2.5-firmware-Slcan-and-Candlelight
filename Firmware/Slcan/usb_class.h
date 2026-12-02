@@ -13,6 +13,7 @@
 // unchanged until usb_cdc_tx_idle() is true again. Without a host the data is dropped.
 void           usb_cdc_write(const uint8_t* buf, uint32_t len);
 bool           usb_cdc_tx_idle();
-// The oldest packet from the host, NULL if there is none. It stays valid until usb_cdc_rx_done().
+// The bytes not taken yet of the oldest packet from the host, NULL if there is none. They stay valid until
+// usb_cdc_rx_done(), which marks count bytes as taken; the buffer is free when all of them are.
 const uint8_t* usb_cdc_rx_packet(uint32_t* len);
 void           usb_cdc_rx_done(uint32_t count);

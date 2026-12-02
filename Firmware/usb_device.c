@@ -66,8 +66,9 @@ void tud_mount_cb()
 
 // ---- Interrupts
 
-// STM32G4: low priority (control, bulk, interrupt, reset, suspend, wake-up, SOF) and high priority
-// (isochronous, unused) interrupts. STM32G0: one interrupt shared with UCPD.
+// STM32G4: the low priority interrupt reports every USB event. The high priority one reports isochronous and
+// double-buffered bulk transfers a second time; with Candlelight's double-buffered endpoints it is not enabled
+// (local TinyUSB patch, see TinyUSB/README.md). STM32G0: one interrupt shared with UCPD.
 void USB_LP_IRQHandler()       { tud_int_handler(0); }
 void USB_HP_IRQHandler()       { tud_int_handler(0); }
 void USB_UCPD1_2_IRQHandler()  { tud_int_handler(0); }

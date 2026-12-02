@@ -10,6 +10,9 @@ turns that heading into the new version; the section becomes the release notes o
   (MIT) instead of code derived from ST's USB library, whose license was not open source. Hosts see the
   same device: the descriptors, endpoints, requests and Windows driver installation are unchanged. The
   data endpoints are handled in the USB interrupt, as before; control requests are now handled in the main loop.
+  Slcan and Candlelight each have their own class driver; a local TinyUSB patch adds double-buffered bulk OUT
+  endpoints. Speed on STM32G4 is the same within 1 %; on STM32G0B1 Candlelight no longer stalls, but classic
+  throughput is 5.8 % lower ([measurements](docs/firmware-development.md#testing)).
 - **Fewer lost frames with short frames at high bus load**: each pass of the main loop now empties the
   CAN FIFOs (3 elements each) instead of taking one packet and one Tx event, and Slcan builds its Tx
   echo without `sprintf()`. Before, Slcan lost frames (and could report "Tx Timeout") with short 29-bit

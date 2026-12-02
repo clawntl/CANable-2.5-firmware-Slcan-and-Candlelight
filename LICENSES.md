@@ -13,7 +13,7 @@ are gone.
 |---|---|
 | Everything not listed below | AGPL-3.0-or-later |
 | `Firmware/`, makefiles in `Build/` | AGPL-3.0-or-later. Based on code under the MIT License; the original copyright notice and license text are kept in the file headers and in [LICENSE-MIT](LICENSE-MIT) |
-| `TinyUSB/` — USB device stack | MIT, an unmodified copy of [TinyUSB](https://github.com/hathach/tinyusb) ([TinyUSB/LICENSE](TinyUSB/LICENSE)) |
+| `TinyUSB/` — USB device stack | MIT, a copy of [TinyUSB](https://github.com/hathach/tinyusb) ([TinyUSB/LICENSE](TinyUSB/LICENSE)) with a small local patch, also MIT ([TinyUSB/README.md](TinyUSB/README.md)) |
 | `STM32/` — CMSIS and STM32 HAL drivers | Apache-2.0 / BSD-3-Clause, as stated in each file |
 | `Samples/` | AGPL-3.0-or-later. Based on samples under the BSD 3-Clause License; their notices are kept in `Samples/*/Source/License.txt` |
 | `docs/reference/` — datasheets and specifications | owned by their publishers (Bosch, CiA, ST, USB-IF, chip makers), included for reference |

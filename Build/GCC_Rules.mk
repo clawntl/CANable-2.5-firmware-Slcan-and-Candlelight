@@ -163,7 +163,7 @@ $(FIRM_BUILD_DIR):
 # list of common source files
 SOURCES = main.c system_$(MCU_SERIE).c system.c interrupts.c can.c error.c led.c dfu.c utils.c usb_device.c
 
-# USB device stack: TinyUSB (MIT), an unmodified copy in TinyUSB/ (see TinyUSB/README.md)
+# USB device stack: TinyUSB (MIT), a copy with a local patch in TinyUSB/ (see TinyUSB/README.md)
 TUSB_SOURCES = tusb.c common/tusb_fifo.c device/usbd.c \
                portable/st/stm32_fsdev/dcd_stm32_fsdev.c portable/st/stm32_fsdev/fsdev_common.c
 TUSB_BUILD_DIR = $(BUILD_DIR)/TinyUSB
