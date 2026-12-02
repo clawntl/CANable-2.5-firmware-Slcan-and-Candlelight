@@ -12,6 +12,7 @@ which uses this firmware; change both together.
 - [Adding a processor](#adding-a-processor)
 - [The USB stack](#the-usb-stack)
 - [Versions](#versions)
+- [The host crate](#the-host-crate)
 - [Continuous integration and releases](#continuous-integration-and-releases)
 - [Documentation](#documentation)
 
@@ -103,9 +104,10 @@ suspended (computer asleep), the loop idles with the LEDs off.
 2. **`Build/Make_<MCU>_Candle_<Board>`** and **`Build/Make_<MCU>_Slcan_<Board>`** — copy a similar
    pair; set `TARGET_BOARD` (max. 24 characters, no spaces) and `QUARTZ_FREQU` (0 = no quartz).
 3. **`Build.cmd`** — add the board to the menu.
-4. **CAN Bench** — if `ADAPTER_NAME` and `TARGET_BOARD` differ by more than spaces and case (for example
-   "MKS Makerbase V2.5" vs `MakerbaseV25`), add an alias to `fwmatch::board_key` so CAN Bench can match
-   the adapter to its firmware file.
+4. **Host crate** ([`Rust/`](../Rust/)) — add the board to `boards::caps_of` (CAN FD, transceiver limit,
+   BOOT0, channels) and to the board lists in its tests. If `ADAPTER_NAME` and `TARGET_BOARD` differ by
+   more than spaces and case (for example "MKS Makerbase V2.5" vs `MakerbaseV25`), add an alias to
+   `fwmatch::board_key` so hosts can match the adapter to its firmware file.
 5. **Docs** — add the adapter to [Adapters](adapters.md) and the README.
 
 `build_all.sh` and CI pick up the new makefiles automatically.
@@ -146,11 +148,20 @@ replacing them with an openly licensed stack is on the README's future plans.
 - **Candlelight**: features are announced through capability flags; add a flag for anything a host
   needs to detect.
 
+## The host crate
+
+[`Rust/`](../Rust/) holds `canable25`, the host side of both protocols, of DFU flashing and of the board
+table, as a Rust library. CAN Bench depends on it, so a protocol change is one change here: firmware,
+crate and documentation together, tested by CI before it can be released. Then CAN Bench is updated to
+the new crate (`cargo update -p canable25`). Run its tests with `cd Rust && cargo test`. Details:
+[Rust/README.md](../Rust/README.md).
+
 ## Continuous integration and releases
 
 [`.github/workflows/build.yml`](../.github/workflows/build.yml) builds every board on each push and pull
-request (toolchain packages and compiler output are cached) and keeps the `.dfu` files as a workflow
-artifact. It never publishes by itself.
+request (toolchain packages and compiler output are cached), keeps the `.dfu` files as a workflow
+artifact, and tests the host crate on Linux, Windows and macOS. It never publishes by itself, and a
+release needs both to pass.
 
 To release:
 

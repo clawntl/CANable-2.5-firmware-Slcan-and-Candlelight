@@ -6,6 +6,11 @@ turns that heading into the new version; the section becomes the release notes o
 
 ## Unreleased
 
+- **Rust crate `canable25`** in `Rust/`: the host side of the protocol (Candlelight, Slcan, DFU
+  flashing, board capabilities, matching release files to adapters), moved here from CAN Bench so
+  the firmware and the code that talks to it change together. Tested by CI on Linux, Windows and
+  macOS; a release waits for it.
+
 - **License: AGPL-3.0-or-later for everything, the firmware included**, with an additional
   permission that allows combining the firmware with ST's USB library (`LICENSE-ST-EXCEPTION`). The
   original MIT and BSD notices are kept.
