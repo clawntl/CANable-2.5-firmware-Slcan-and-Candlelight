@@ -184,6 +184,11 @@ pub fn parse_frame(line: &str) -> Option<CanFrame> {
     Some(CanFrame { id, ext, rtr, fd, brs, esi, data })
 }
 
+/// How long a read waits for data: short, because the caller does other work in between.
+const READ_TIMEOUT: Duration = Duration::from_millis(5);
+/// How long a write may take. Windows can hold a write back for much longer than a read should wait.
+const WRITE_TIMEOUT: Duration = Duration::from_millis(1000);
+
 pub struct Slcan {
     pub port: Box<dyn serialport::SerialPort>,
     buf: Vec<u8>,
@@ -195,14 +200,19 @@ pub struct Slcan {
 impl Slcan {
     pub fn open(name: &str) -> Result<Self, String> {
         let port = serialport::new(name, 115_200)
-            .timeout(Duration::from_millis(5))
+            .timeout(READ_TIMEOUT)
             .open()
             .map_err(|e| format!("Cannot open {name}: {e}"))?;
         Ok(Slcan { port, buf: Vec::new(), pending: Vec::new(), feedback: false })
     }
 
     pub fn send_raw(&mut self, s: &str) -> Result<(), String> {
-        self.port.write_all(s.as_bytes()).map_err(|e| format!("Write failed: {e}"))?;
+        // the serial port has one timeout for both directions
+        self.port.set_timeout(WRITE_TIMEOUT).map_err(|e| format!("Write failed: {e}"))?;
+        let written = self.port.write_all(s.as_bytes());
+        let restored = self.port.set_timeout(READ_TIMEOUT);
+        written.map_err(|e| format!("Write failed: {e}"))?;
+        restored.map_err(|e| format!("Write failed: {e}"))?;
         let _ = self.port.flush();
         Ok(())
     }
