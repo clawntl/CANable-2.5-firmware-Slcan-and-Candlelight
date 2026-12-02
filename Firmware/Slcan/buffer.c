@@ -228,7 +228,8 @@ void buf_store_rx_packet(uint8_t channel, FDCAN_RxHeaderTypeDef* rx_header, uint
 // Send the same message marker to the host that has been sent4 with the Tx packet
 void buf_store_tx_echo(uint8_t channel, FDCAN_TxEventFifoTypeDef* tx_event)
 {
-    char buf[10];
-    sprintf(buf, "M%02X\r", (uint8_t)tx_event->MessageMarker);
+    // called for every sent packet: sprintf() would take too long
+    char buf[4] = { 'M', utils_nibble_to_ascii((tx_event->MessageMarker >> 4) & 0xF),
+                         utils_nibble_to_ascii( tx_event->MessageMarker       & 0xF), '\r' };
     buf_enqueue_cdc(channel, buf, 4);
 }

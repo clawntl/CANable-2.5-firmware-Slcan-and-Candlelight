@@ -10,6 +10,10 @@ turns that heading into the new version; the section becomes the release notes o
   (MIT) instead of code derived from ST's USB library, whose license was not open source. Hosts see the
   same device: the descriptors, endpoints, requests and Windows driver installation are unchanged. The
   data endpoints are handled in the USB interrupt, as before; control requests are now handled in the main loop.
+- **Fewer lost frames with short frames at high bus load**: each pass of the main loop now empties the
+  CAN FIFOs (3 elements each) instead of taking one packet and one Tx event, and Slcan builds its Tx
+  echo without `sprintf()`. Before, Slcan lost frames (and could report "Tx Timeout") with short 29-bit
+  frames at 1 Mbit/s.
 - **License: AGPL-3.0-or-later for everything, the firmware included.** With the ST USB code gone, the
   extra permission for it (`LICENSE-ST-EXCEPTION`) is no longer needed. The original MIT and BSD
   notices are kept.

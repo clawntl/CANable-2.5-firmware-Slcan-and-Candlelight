@@ -17,6 +17,7 @@
 
 #define SECOND_SAMPL_POINT_PERCENT     50  // Secondary Sample Point at 50% of data bit for TDC compensation
 #define CAN_TX_TIMEOUT                500  // after 500 ms cancel pending Tx requests --> clear FIFO and packet buffer
+#define CAN_FIFO_DEPTH                  3  // elements of Rx FIFO 0, Rx FIFO 1 and Tx Event FIFO (fixed in the processor)
 
 // ----- Globals
 eUserFlags           GLB_UserFlags[CHANNEL_COUNT];
@@ -319,6 +320,16 @@ void can_send_packet(uint8_t channel, FDCAN_TxHeaderTypeDef* tx_header, uint8_t*
     // When an ACK is received HAL_FDCAN_GetTxEvent() will return the Tx Event and the Tx LED will be flashed.
 }
 
+// Read one packet from an Rx FIFO. Bytes behind the received data are zero (the legacy protocol sends always 64 bytes).
+static bool can_get_rx_packet(can_class* inst, uint32_t fifo, FDCAN_RxHeaderTypeDef* rx_header, uint8_t* data)
+{
+    if (HAL_FDCAN_GetRxFifoFillLevel(&inst->handle, fifo) == 0)
+        return false;
+
+    memset(data, 0, 64);
+    return HAL_FDCAN_GetRxMessage(&inst->handle, fifo, rx_header, data) == HAL_OK;
+}
+
 // Process data from CAN tx/rx circular buffers
 // This function is called approx 100 times in one millisecond (on STM32G431)
 void can_process(uint8_t channel, uint32_t tick_now)
@@ -327,7 +338,7 @@ void can_process(uint8_t channel, uint32_t tick_now)
     if (!inst->is_open)
         return;
 
-    uint8_t  can_data_buf[64] = {0};
+    uint8_t  can_data_buf[64];
     char     dbg_msg_buf[100];
 
     // -------------------------- Tx Event ------------------------------------
@@ -335,8 +346,9 @@ void can_process(uint8_t channel, uint32_t tick_now)
     // This was competely wrong in the original Candlelight firmware (fixed in CANable 2.5).
     // Instead of sending a Tx Event to the host in the moment when the processor has really sent the packet to the CAN bus
     // they have sent a fake event immediately after dispatching the packet, no matter if it really was sent or not.
+    // Empty the FIFO: short packets come faster than a long pass of the main loop, and a lost event is never repeated.
     FDCAN_TxEventFifoTypeDef tx_event;
-    if (HAL_FDCAN_GetTxEvent(&inst->handle, &tx_event) == HAL_OK)
+    for (int i=0; i<CAN_FIFO_DEPTH && HAL_FDCAN_GetTxEvent(&inst->handle, &tx_event) == HAL_OK; i++)
     {       
         // Here tx_event.EventType is FDCAN_TX_EVENT if auto retransmission is enabled.
         // Here tx_event.EventType is FDCAN_TX_IN_SPITE_OF_ABORT if auto retransmission is disabled.
@@ -369,7 +381,7 @@ void can_process(uint8_t channel, uint32_t tick_now)
     // Rx FIFO 0 receives all packets that have been accepted by the filters -> write to the USB buffer
     // Rx FIFO 0 and Rx FIFO 1 can store up to three packets each.
     FDCAN_RxHeaderTypeDef rx_header;
-    if (HAL_FDCAN_GetRxMessage(&inst->handle, FDCAN_RX_FIFO0, &rx_header, can_data_buf) == HAL_OK)
+    for (int i=0; i<CAN_FIFO_DEPTH && can_get_rx_packet(inst, FDCAN_RX_FIFO0, &rx_header, can_data_buf); i++)
     {
         buf_store_rx_packet(channel, &rx_header, can_data_buf);
 
@@ -385,7 +397,7 @@ void can_process(uint8_t channel, uint32_t tick_now)
 
     // Rx FIFO 1 receives all packets that have been rejected by the filters -> only flash the Rx LED
     // Rx FIFO 0 and Rx FIFO 1 can store up to three packets each.
-    if (HAL_FDCAN_GetRxMessage(&inst->handle, FDCAN_RX_FIFO1, &rx_header, can_data_buf) == HAL_OK)
+    for (int i=0; i<CAN_FIFO_DEPTH && can_get_rx_packet(inst, FDCAN_RX_FIFO1, &rx_header, can_data_buf); i++)
     {
 #if CHANNEL_COUNT > 1
         if (inst->bridge_active)
