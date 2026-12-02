@@ -65,6 +65,9 @@ Quartz, transceiver, isolation, speed limits and per-adapter notes: [Adapters](d
 flashing through DFU, and what each board can do. [CAN Bench](https://github.com/clawntl/can-bench) is
 built on it, and it changes together with the firmware. See [Rust/README.md](Rust/README.md).
 
+**Testing on hardware:** [`canable-hwtest`](Rust/hwtest/README.md) flashes and tests firmware builds
+automatically with one adapter, and compares them with the current release.
+
 ## Sample applications
 
 [Samples/](Samples/) has Candlelight host classes and a demo (including a 100 % busload test) in

@@ -114,7 +114,9 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: Rust
+          workspaces: |
+            Rust
+            Rust/hwtest
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Linux build dependencies
         if: runner.os == 'Linux'
@@ -122,6 +124,23 @@ jobs:
       - name: Test
         working-directory: Rust
         run: cargo test --release
+      # canable-hwtest: the hardware test tool (Rust/hwtest), offered as a download of every run
+      - name: Hardware test tool
+        working-directory: Rust/hwtest
+        shell: bash
+        run: |
+          cargo test --release
+          cargo build --release
+          mkdir -p dist
+          cp target/release/canable-hwtest* dist/ 2>/dev/null || true
+          rm -f dist/*.d dist/*.pdb
+          cp README.md dist/
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: canable-hwtest-${{ runner.os }}
+          path: Rust/hwtest/dist/*
+          if-no-files-found: error
 
   release:
     needs: [version, build, rust]

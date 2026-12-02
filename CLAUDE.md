@@ -44,6 +44,8 @@ and, for behaviour, on real hardware. Say so when a change could not be tried on
   (per-board capabilities, mirrors `settings.h`), `fwmatch.rs` (release file ↔ adapter, board name
   aliases, serial-number key), `can.rs`, `timing.rs`. Unit tests list every board: update them with
   `settings.h`.
+- `Rust/hwtest/`: `canable-hwtest`, the hardware test tool (flash + loopback test suite + report, release vs
+  build). Use it to check firmware changes on an adapter; extend its suites when the protocol changes.
 - `Samples/C++`, `Samples/C#`, `Samples/Python`: upstream's Candlelight demo applications
   (upstream calls them `SampleApplication C++` etc.).
 - `docs/`: our own documentation, written for this fork (getting started, adapters, CAN bus guide,

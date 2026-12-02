@@ -6,6 +6,12 @@ turns that heading into the new version; the section becomes the release notes o
 
 ## Unreleased
 
+- **Hardware test tool `canable-hwtest`** (`Rust/hwtest`, built by CI for Windows, Linux and macOS):
+  flashes the current release and a firmware build in turn, tests both Candlelight and Slcan on one
+  adapter in loopback (USB and Windows driver descriptors, board info, frames, CAN FD, host filter,
+  throughput, DFU and start-up times; optionally replug, sleep and SocketCAN), and writes a side-by-side
+  report.
+
 - **Rust crate `canable25`** in `Rust/`: the host side of the protocol (Candlelight, Slcan, DFU
   flashing, board capabilities, matching release files to adapters), moved here from CAN Bench so
   the firmware and the code that talks to it change together. Tested by CI on Linux, Windows and

@@ -1,0 +1,108 @@
+# canable-hwtest — automated hardware tests
+
+Tests a CANable 2.5 adapter and firmware builds with **one adapter and no CAN bus**: the tests use the
+adapter's internal loopback, so every frame is sent and received by the adapter itself. It uses the same
+protocol code as CAN Bench (the `canable25` crate), and writes a report you can read or send on.
+
+## Download
+
+GitHub → this repository → **Actions** → **Build** → the newest green run of branch `claude/hwtest`
+→ **Artifacts**: `canable-hwtest-Windows`, `canable-hwtest-Linux` or `canable-hwtest-macOS`.
+Unzip; on Linux and macOS make it executable: `chmod +x canable-hwtest`.
+
+Firmware to test: the same page of the branch you want to test (e.g. `claude/tinyusb`) has the artifact
+`firmware-26.12.01` — download the zip, no need to unpack it.
+
+**Before you start:** connect one adapter, close CAN Bench. Linux: install CAN Bench's udev rule
+(the Arch package does) or run the tool with `sudo`. Windows: the STM32 bootloader needs the WinUSB
+driver once (Zadig → "STM32 BOOTLOADER" → WinUSB) — if CAN Bench can flash your adapter, it is there.
+
+## The main test: old firmware against new
+
+```sh
+canable-hwtest compare --candidate firmware-26.12.01.zip
+```
+
+This takes about 3–5 minutes and needs nothing from you. For **Candlelight and Slcan**, first with the
+current release from GitHub (baseline), then with the candidate:
+
+1. switch the adapter to DFU mode, flash the file (erase, write, verify), start it — timing each step;
+2. run the test suite (below);
+3. write `hwtest-<number>/report.md` (comparison table first) and `results.json`.
+
+The adapter ends up with the candidate's Candlelight firmware (`--finish baseline` to go back to the
+release). The exit code is 0 when everything passed.
+
+Add **`--interactive`** to also test what needs your hands (for the candidate firmware): unplug and
+replug three times, and sleep and wake the computer; the tool tells you when.
+
+On Linux add **`--socketcan`** to also test through the kernel driver (`can0`): needs `can-utils`
+(`sudo pacman -S can-utils`) and asks for your sudo password for `ip link`.
+
+Add **`--can-bench /path/to/can-bench`** to get screenshots of CAN Bench with your adapter at the end
+(firmware page with the auto-selected file and photo, terminal opened, updates window) — look at them.
+
+### What the suite checks
+
+| Candlelight | Slcan |
+|---|---|
+| USB descriptors, strings, interfaces (compared old ↔ new byte for byte) | USB descriptors, serial port, serial number |
+| USB manufacturer is the adapter's maker | Version (`V`), feedback mode |
+| Windows driver installation: MS OS string, WinUSB compatible ID for every interface, interface GUIDs | Identify (`MI`), invalid command refused, `*Boot0:?` |
+| Board info, firmware version, board table matches | |
+| Identify (LEDs blink for 2 s — have a look), invalid requests refused | |
+| Loopback: classic 11-bit and 29-bit frames 0–8 bytes, CAN FD 64 bytes with BRS — every frame and echo checked | same |
+| Host filter (only the matching ID arrives) | |
+| Throughput for 5 s: classic 1 Mbit/s and CAN FD 64 bytes at the board's top data rate — frames/s, USB KB/s, busload report, lost frames | same (CAN FD at 2 Mbit/s) |
+| Enter DFU mode time, start-up time until the computer sees the adapter | same |
+
+The comparison table marks every check whose result differs and every measurement that got more
+than 10 % worse with ⚠.
+
+## Other commands
+
+```sh
+canable-hwtest list                          # connected adapters (any mode) and their USB details
+canable-hwtest test                          # test the firmware on the adapter now
+canable-hwtest test --interactive --socketcan
+canable-hwtest flash release                 # put the latest release back (Candlelight)
+canable-hwtest flash release --kind slcan
+canable-hwtest flash firmware-26.12.01.zip   # a build from a branch
+canable-hwtest compare --baseline old-folder --candidate new.zip --kinds candlelight --seconds 10
+```
+
+`canable-hwtest help` lists all options. Several adapters connected: choose one with `--serial`
+(`list` shows the 12-digit keys). An adapter that is in DFU mode or has a legacy firmware cannot tell its
+board: add `--board "WeAct Studio v2" --mcu STM32G431`.
+
+**Recovery:** if a firmware does not start, hold the BOOT button while plugging the adapter in (it
+starts in DFU mode) and run `canable-hwtest flash release`.
+
+## Testing the open branches
+
+| Branch | Run |
+|---|---|
+| Firmware `claude/tinyusb` (new USB stack) | `compare --candidate <its firmware zip> --interactive` (+ `--socketcan` on Linux). Do it on one STM32G4 board (e.g. WeAct v2) and one STM32G0 board (WeAct v1 or U2C) if you have both, and on Windows once for the driver installation. |
+| Firmware PR #4 (`claude/dazzling-pascal-wuovou`) | `compare --candidate <its firmware zip>` — the USB manufacturer check must pass. |
+| CAN Bench PR #4 and `claude/protocol-crate` | `compare … --can-bench <that CAN Bench build>` and look at the screenshots; then the manual checks below. |
+
+### Still by hand (CAN Bench)
+
+These are about CAN Bench's window and installers, which a script cannot judge:
+
+- Linux (CachyOS): install the Arch package, replug, open the adapter as your normal user — no
+  "permission denied".
+- Windows: flash a file from CAN Bench's Firmware page — no "Bootloader error".
+- Firmware page: the matching file is pre-selected with its photo, also after *Enter DFU mode*.
+- Stale firmware: change the first line of `release.txt` in the firmware folder (📂) to `v26.11.01`,
+  select a file, *Flash firmware* → it offers to download the new release.
+- Header logo, *ⓘ v… · Updates* window, equal-height boxes on the terminal page, empty bars at 0 %.
+
+## Reading the results
+
+- **FAIL** — something is wrong; the detail says what (for example "sent 500, echoes 500, received 498").
+- **WARN** — worth a look, e.g. loopback delivered echoes but no frames (then old and new should agree).
+- **INFO** — facts recorded for the comparison (USB strings, versions, descriptor bytes).
+
+Send `report.md` (and `results.json`) along with the board, the firmware type and your operating system
+when something fails.

@@ -5,3 +5,8 @@ Release/
 # Rust crate (Rust/)
 Rust/target/
 Rust/Cargo.lock
+
+# hardware test tool output
+Rust/hwtest/target/
+Rust/hwtest/dist/
+hwtest-*/
