@@ -88,15 +88,17 @@ Details, Windows and releases: [Firmware development](docs/firmware-development.
 ## Future plans
 
 - **Replace the USB stack.** The firmware's USB code is derived from ST's USB device library, which
-  is under ST's SLA0044 license (ST microcontrollers only, not compatible with the AGPL). Replacing
-  it with a stack under an open license (for example TinyUSB, MIT) would let the whole firmware,
-  binaries included, be licensed under the AGPL like the rest of this repository.
+  is under ST's SLA0044 license (ST microcontrollers only). Today the firmware's AGPL license carries
+  an exception for it. Replacing it with a stack under an open license (for example TinyUSB, MIT) would
+  make the whole firmware plain AGPL.
 
 ## Credits and license
 
 Based on the CANable 2.5 firmware by ElmüSoft, which builds on the Candlelight firmware (Hubert
 Denkmair) and the CANable Slcan firmware (Normadotcom).
 
-This repository is licensed under the **AGPL-3.0-or-later** ([LICENSE](LICENSE)), except the firmware
-itself: its source in `Firmware/` is MIT ([LICENSE-MIT](LICENSE-MIT)) apart from the USB stack (ST
-SLA0044), and the STM32 drivers keep ST's licenses. Details per folder: [LICENSES.md](LICENSES.md).
+This repository is licensed under the **AGPL-3.0-or-later** ([LICENSE](LICENSE)). The firmware has an
+additional permission to be combined with ST's USB library ([LICENSE-ST-EXCEPTION](LICENSE-ST-EXCEPTION)),
+which keeps ST's SLA0044 license; the STM32 drivers keep their Apache / BSD licenses. The original MIT
+and BSD notices are kept ([LICENSE-MIT](LICENSE-MIT), `Samples/*/Source/License.txt`). Details:
+[LICENSES.md](LICENSES.md).

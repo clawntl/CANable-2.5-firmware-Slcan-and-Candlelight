@@ -7,10 +7,11 @@ firmware [CAN Bench](https://github.com/clawntl/can-bench) downloads and flashes
 must stay compatible with CAN Bench (`app/src/candle.rs`, `slcan.rs`, `dfu.rs` there); change both
 repos together.
 
-**Licenses** ([LICENSES.md](LICENSES.md)): the repository is AGPL-3.0-or-later, except the
-firmware: `Firmware/` and its makefiles stay MIT (our changes to them too, so the binaries stay
-MIT), the USB stack files are ST SLA0044, `STM32/` is Apache/BSD. New scripts, tools, docs and host
-code are AGPL: start scripts with `SPDX-License-Identifier: AGPL-3.0-or-later`.
+**Licenses** ([LICENSES.md](LICENSES.md)): everything is AGPL-3.0-or-later; the firmware
+(`Firmware/`, makefiles) has an additional permission to combine with ST's SLA0044 USB stack
+(`LICENSE-ST-EXCEPTION`). Keep the original MIT / BSD copyright notices in file headers,
+`LICENSE-MIT` and `Samples/*/Source/License.txt`; the ST USB files stay SLA0044, `STM32/` Apache/BSD.
+New files: `SPDX-License-Identifier: AGPL-3.0-or-later`.
 
 ## Build
 

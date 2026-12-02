@@ -1,0 +1,21 @@
+Additional permission under GNU AGPL version 3 section 7
+
+This permission applies to the firmware in this repository (Firmware/ and the makefiles in Build/),
+which is licensed under the GNU Affero General Public License, version 3 or (at your option) any
+later version.
+
+If you modify this program, or any covered work, by linking or combining it with the USB device
+library from STMicroelectronics (or a modified version of that library) that is licensed under
+ST's Ultimate Liberty license SLA0044 — in this repository the files Firmware/usb_core.*,
+Firmware/usb_ctrlreq.*, Firmware/usb_ioreq.*, Firmware/usb_def.h, Firmware/usb_lowlevel.c,
+Firmware/Slcan/usb_class.* and Firmware/Slcan/usb_interface.c — containing parts covered by the
+terms of that license, the licensors of this program grant you additional permission to convey the
+resulting work, including in binary form for use on STMicroelectronics microcontrollers.
+
+Corresponding Source for a non-source form of such a combination shall include the source code for
+the parts of that library used as well as that of the covered work. The library itself remains
+under ST's license; this permission does not place it under the AGPL.
+
+You may remove this permission from your copy of the program, or from modified versions of it.
+When you do, the AGPL applies without it, and the program can then no longer be combined with that
+library.

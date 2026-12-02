@@ -6,6 +6,10 @@ turns that heading into the new version; the section becomes the release notes o
 
 ## Unreleased
 
+- **License: AGPL-3.0-or-later for everything, the firmware included**, with an additional
+  permission that allows combining the firmware with ST's USB library (`LICENSE-ST-EXCEPTION`). The
+  original MIT and BSD notices are kept.
+
 - **USB manufacturer string** is now the adapter's maker ("WeAct Studio", "MKS Makerbase",
   "Jhoinrch", "DSD TECH", "BIGTREETECH", "Oleksii", "Openlight Labs"; "CANable" for Multiboard
   builds, which run on adapters from several makers). New `ADAPTER_MAKER` in `Firmware/settings.h`.
