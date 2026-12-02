@@ -5,7 +5,12 @@ two firmwares from one code base, **Slcan** (USB CDC serial, ASCII protocol) and
 (gs_usb + ElmüSoft extensions, CAN FD), for STM32G431 / G473 / G0B1 boards. This fork is the
 firmware [CAN Bench](https://github.com/clawntl/can-bench) downloads and flashes, so its protocol
 must stay compatible with CAN Bench (`app/src/candle.rs`, `slcan.rs`, `dfu.rs` there); change both
-repos together. Firmware source is MIT (see the headers in `Firmware/`).
+repos together.
+
+**Licenses** ([LICENSES.md](LICENSES.md)): the repository is AGPL-3.0-or-later, except the
+firmware: `Firmware/` and its makefiles stay MIT (our changes to them too, so the binaries stay
+MIT), the USB stack files are ST SLA0044, `STM32/` is Apache/BSD. New scripts, tools, docs and host
+code are AGPL: start scripts with `SPDX-License-Identifier: AGPL-3.0-or-later`.
 
 ## Build
 

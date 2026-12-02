@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Sets the firmware version: python3 Build/bump_version.py today|none|--print
 
 FIRMWARE_VERSION in Build/GCC_Rules.mk is a date in BCD: 0x261119 = 2026-11-19, released as

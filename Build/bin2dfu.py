@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Wrap a raw firmware .bin into an ST DfuSe .dfu file (UM0391).
 
 The layout matches upstream's .dfu files: one target "Internal Flash",

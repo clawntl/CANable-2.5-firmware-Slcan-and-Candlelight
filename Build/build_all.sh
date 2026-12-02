@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Linux / CI build: compiles every Build/Make_* file and writes one .dfu per board to OUT_DIR
 # (default: Release), named like the files upstream publishes:
 #   "Candlelight2.5 - Jhoinrch - STM32G431.dfu"

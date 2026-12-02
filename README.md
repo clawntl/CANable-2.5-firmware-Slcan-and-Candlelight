@@ -92,9 +92,18 @@ sudo apt install gcc-arm-none-eabi libnewlib-arm-none-eabi make python3
 More in [Building and releasing](docs/building.md); new releases are made from the Actions tab.
 Changes in this fork: [CHANGELOG.md](CHANGELOG.md).
 
+## Future plans
+
+- **Replace the USB stack.** The firmware's USB code is derived from ST's USB device library, which
+  is under ST's SLA0044 license (ST microcontrollers only, not compatible with the AGPL). Replacing
+  it with a stack under an open license (for example TinyUSB, MIT) would let the whole firmware,
+  binaries included, be licensed under the AGPL like the rest of this repository.
+
 ## Credits and license
 
-Firmware by ElmüSoft, based on the CANable firmwares by Normadotcom, Nakanishi Kiyomaro and Hubert Denkmair
-(Candlelight); see [upstream](https://github.com/Elmue/CANable-2.5-firmware-Slcan-and-Candlelight)
-and <https://netcult.ch/elmue/CANable%20Firmware%20Update>. Firmware: MIT; STM32 drivers: ST's
-licenses; samples: BSD-3-Clause — see [LICENSE](LICENSE).
+Based on the CANable 2.5 firmware by ElmüSoft, which builds on the Candlelight firmware (Hubert
+Denkmair) and the CANable Slcan firmware (Normadotcom).
+
+This repository is licensed under the **AGPL-3.0-or-later** ([LICENSE](LICENSE)), except the firmware
+itself: its source in `Firmware/` is MIT ([LICENSE-MIT](LICENSE-MIT)) apart from the USB stack (ST
+SLA0044), and the STM32 drivers keep ST's licenses. Details per folder: [LICENSES.md](LICENSES.md).
