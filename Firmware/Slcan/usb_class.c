@@ -9,7 +9,6 @@
 
 #include "usb_class.h"
 #include "system.h"
-#include "profile.h"
 #include "tusb.h"
 #include "class/cdc/cdc.h"
 #include "device/usbd_pvt.h"
@@ -123,8 +122,6 @@ void usb_cdc_write(const uint8_t* buf, uint32_t len)
     if (!tud_mounted())
         return; // no host: drop the data
 
-    prof_count(PROF_IN_XFER); // here: data handed to USB
-    uint32_t t0 = prof_now();
     TxBusy  = true;
     // after a multiple of 64 bytes a zero length packet must follow, otherwise the host waits for more data
     SendZLP = len > 0 && (len % CDC_DATA_FS_MAX_PACKET_SIZE) == 0;
@@ -137,7 +134,6 @@ void usb_cdc_write(const uint8_t* buf, uint32_t len)
         TxBusy  = false;
         SendZLP = false;
     }
-    prof_add(PROF_WR, t0);
 }
 
 const uint8_t* usb_cdc_rx_packet(uint32_t* len)
@@ -145,7 +141,6 @@ const uint8_t* usb_cdc_rx_packet(uint32_t* len)
     uint32_t tail = RxTail;
     if (tail == RxHead)
         return NULL;
-    prof_count(PROF_OUT_XFER); // here: packets read by the main loop
     *len = RxLen[tail];
     return RxData[tail];
 }

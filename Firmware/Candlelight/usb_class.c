@@ -15,7 +15,6 @@
 #include "utils.h"
 #include "dfu.h"
 #include "can.h"
-#include "profile.h"
 #include "tusb.h"
 #include "device/usbd_pvt.h"
 
@@ -592,7 +591,6 @@ static bool USB_TransferDone(uint8_t rhport, uint8_t ep_addr, xfer_result_t resu
         // host data has arrived on the USB OUT endpoint (0x02, 0x04, 0x06)
         // Legacy routes all traffic though interface 0
         buf_store_can_frame_blob(GLB_ProtoExt ? channel : 0, usb_buf->from_host_buf);
-        prof_count(PROF_OUT_XFER);
 
         // receive the next frame
         usbd_edpt_xfer(rhport, ep_addr, usb_buf->from_host_buf, sizeof(usb_buf->from_host_buf), true);
@@ -662,7 +660,6 @@ void USBD_SendInDataToHost(uint8_t channel, uint8_t* buf, uint16_t len)
         return; // no host: the data is dropped
 
     buf_class* usb_buf = buf_get_instance(channel);
-    prof_count(PROF_IN_XFER);
     usb_buf->TxBusy  = true;
     usb_buf->SendZLP = len > 0 && (len % EP_DATA_PACKET_SIZE) == 0;
 

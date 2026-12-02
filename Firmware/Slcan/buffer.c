@@ -12,7 +12,6 @@
 #include "control.h"
 #include "system.h"
 #include "utils.h"
-#include "profile.h"
 
 // ----- Globals
 extern eUserFlags GLB_UserFlags[CHANNEL_COUNT];
@@ -87,21 +86,15 @@ void buf_process(uint8_t channel, uint32_t tick_now)
     // (at full bus load that leaves the main loop time to empty the CAN receive FIFO).
     uint32_t new_tail = (buf_cdc_tx.tail + 1) % BUF_CDC_TX_NUM_BUFS;
     // USB reads the buffer while it is sent: it becomes the new tail, which is never written.
-    if (new_tail != buf_cdc_tx.head)
+    if (new_tail != buf_cdc_tx.head && usb_cdc_tx_idle())
     {
-        if (usb_cdc_tx_idle())
-        {
-            usb_cdc_write((uint8_t*)buf_cdc_tx.data[new_tail], buf_cdc_tx.msglen[new_tail]);
-            buf_cdc_tx.tail = new_tail;
-        }
-        else prof_count(PROF_IN_BUSY);
+        usb_cdc_write((uint8_t*)buf_cdc_tx.data[new_tail], buf_cdc_tx.msglen[new_tail]);
+        buf_cdc_tx.tail = new_tail;
     }
     
     // ------ Process can transmit buffer
     
     can_tx_buf* txbuf = &buf_can_tx[channel];
-    if ((txbuf->send != txbuf->head || txbuf->full) && !can_is_tx_fifo_free(channel))
-        prof_count(PROF_CAN_FULL);
     while ((txbuf->send != txbuf->head || txbuf->full) && can_is_tx_fifo_free(channel))
     {
         // Transmit can frame
