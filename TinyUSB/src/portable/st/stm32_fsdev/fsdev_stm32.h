@@ -202,7 +202,11 @@ static const IRQn_Type fsdev_irq[] = {
     USB_LP_CAN_RX0_IRQn,
     //USBWakeUp_IRQn,
   #elif TU_CHECK_MCU(OPT_MCU_STM32G4, OPT_MCU_STM32L1)
+    #if !(defined(CFG_TUD_FSDEV_DOUBLE_BUFFERED_BULK_OUT) && CFG_TUD_FSDEV_DOUBLE_BUFFERED_BULK_OUT)
+    // local patch: transfers on double-buffered bulk endpoints raise the HP interrupt in addition to LP, which
+    // would interrupt twice for each OUT packet. LP reports every event (ST's firmware enables only LP).
     USB_HP_IRQn,
+    #endif
     USB_LP_IRQn,
     //USBWakeUp_IRQn,
   #elif CFG_TUSB_MCU == OPT_MCU_STM32WB

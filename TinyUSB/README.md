@@ -24,6 +24,10 @@ STM32 "fsdev" USB driver (STM32G0 / STM32G4) — from release **0.21.0**
   receive size for every transfer; with two buffers the next packet may already be in one of them, and that
   write clears its received byte count (seen as corrupted CAN frames).
 
+`src/portable/st/stm32_fsdev/fsdev_stm32.h`: with the option set, the STM32G4's high-priority USB interrupt
+is not enabled. Double-buffered bulk transfers raise it in addition to the low-priority one, so every OUT packet
+interrupted twice (33400 instead of 22600 interrupts/s at full CAN FD load). ST's firmware enables only the latter.
+
 Why: a single-buffered bulk OUT endpoint NAKs the second packet of a transfer until the first has been
 copied, and hosts retry it noticeably later. Measured on a WeAct Studio v2 (STM32G431) with
 `canable-hwtest`: CAN FD frames (72 bytes = 2 packets) reached only ~5200 frames/s against ~6800 with ST's
