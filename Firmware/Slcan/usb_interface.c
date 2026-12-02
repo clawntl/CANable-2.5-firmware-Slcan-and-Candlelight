@@ -18,6 +18,7 @@
 #include "buffer.h"
 #include "error.h"
 #include "system.h"
+#include "profile.h"
 
 extern USBD_CDC_HandleTypeDef CDC_Handle;
 extern cdc_tx_buf             buf_cdc_tx;
@@ -133,6 +134,7 @@ static int8_t CDC_Control_FS(uint8_t cmd, uint8_t* pbuf, uint16_t length)
   */
 static int8_t CDC_Receive_FS(uint8_t* Buf, uint32_t *Len)
 {
+    prof_count(PROF_OUT_XFER); // here: data received from USB
     // Check for overflow!
     uint32_t new_head = (buf_cdc_rx.head + 1) % BUF_CDC_RX_NUM_BUFS;
     if (new_head == buf_cdc_rx.tail)
@@ -165,6 +167,7 @@ uint8_t CDC_Transmit_FS(uint8_t* Buf, uint16_t Len)
 {
     if (CDC_Handle.TxState != 0)
         return USBD_BUSY;
+    prof_count(PROF_IN_XFER); // here: data handed to USB
 
     USBD_CDC_SetTxBuffer(Buf, Len);
     return USBD_CDC_TransmitPacket();

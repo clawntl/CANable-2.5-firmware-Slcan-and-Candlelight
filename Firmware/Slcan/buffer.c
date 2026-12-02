@@ -13,6 +13,7 @@
 #include "control.h"
 #include "system.h"
 #include "utils.h"
+#include "profile.h"
 
 // ----- Globals
 extern eUserFlags GLB_UserFlags[CHANNEL_COUNT];
@@ -96,12 +97,16 @@ void buf_process(uint8_t channel, uint32_t tick_now)
         {
             buf_cdc_tx.tail = new_tail;
         }
+        else
+            prof_count(PROF_IN_BUSY);
     }
     system_enable_irq();
     
     // ------ Process can transmit buffer
     
     can_tx_buf* txbuf = &buf_can_tx[channel];
+    if ((txbuf->send != txbuf->head || txbuf->full) && !can_is_tx_fifo_free(channel))
+        prof_count(PROF_CAN_FULL);
     while ((txbuf->send != txbuf->head || txbuf->full) && can_is_tx_fifo_free(channel))
     {
         // Transmit can frame

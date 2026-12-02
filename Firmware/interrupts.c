@@ -10,6 +10,7 @@
 #include "interrupts.h"
 #include "can.h"
 #include "led.h"
+#include "profile.h"
 
 extern PCD_HandleTypeDef PCD_Handle;
 
@@ -77,19 +78,25 @@ void SysTick_Handler()
 // Handle Low Priority USB interrupts for STM32G4xx (Control, Bulk, Interrupt, Reset, Suspend, Wakeup, SOF)
 void USB_LP_IRQHandler()
 {
+    uint32_t t0 = prof_now();
     HAL_PCD_IRQHandler(&PCD_Handle);
+    prof_add(PROF_USB_IRQ, t0);
 }
 
 // Handle High Priority USB interrupts for STM32G4xx (Isochronous, not used)
 void USB_HP_IRQHandler()
 {
+    uint32_t t0 = prof_now();
     HAL_PCD_IRQHandler(&PCD_Handle);
+    prof_add(PROF_USB_IRQ, t0);
 }
 
 // Handle all USB interrupts for STM32G0xx
 void USB_UCPD1_2_IRQHandler()
 {
+    uint32_t t0 = prof_now();
     HAL_PCD_IRQHandler(&PCD_Handle);
+    prof_add(PROF_USB_IRQ, t0);
 }
 
 // ---------------------------------------------------------------------

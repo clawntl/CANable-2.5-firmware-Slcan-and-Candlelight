@@ -17,6 +17,7 @@
 #include "utils.h"
 #include "dfu.h"
 #include "can.h"
+#include "profile.h"
 
 #define EP_DATA_PACKET_SIZE         64                      // Data endpoints IN + OUT = max 64 byte
 #define FIRMW_UPDATE_STR_IDX        (USBD_IDX_NEXT_STR + 0) // "Firmware Update Interface"
@@ -555,6 +556,7 @@ uint8_t USB_IRQ_DataOut(uint8_t epnum)
         channel = 0;
 
     buf_store_can_frame_blob(channel, usb_buf->from_host_buf);
+    prof_count(PROF_OUT_XFER);
 
     // pass the buffer from_host_buf to the HAL for the next frame to receive
     USBD_LL_PrepareReceive(epnum, usb_buf->from_host_buf, sizeof(usb_buf->from_host_buf));
@@ -662,6 +664,7 @@ void USBD_SendInDataToHost(uint8_t channel, uint8_t* buf, uint16_t len)
         channel = 0;
 
     buf_class* usb_buf = buf_get_instance(channel);
+    prof_count(PROF_IN_XFER);
     usb_buf->TxBusy  = true;
     usb_buf->SendZLP = len > 0 && (len % EP_DATA_PACKET_SIZE) == 0;
 

@@ -17,6 +17,7 @@
 #include "usb_def.h"
 #include "usb_lowlevel.h"
 #include "usb_core.h"
+#include "profile.h"
 
 uint32_t tick_last   = 0;
 bool     usb_suspend = false;
@@ -32,6 +33,7 @@ int main(void)
         while (true) {}
     }
   
+    prof_init();
     buf_init();
     can_init();
     utils_init();
@@ -40,7 +42,8 @@ int main(void)
     // This loop runs eternally approx 100 times in one millisecond (on STM32G431)
     uint8_t channel = 0;    
     while (true)
-    {       
+    {
+        prof_loop();
         if (HAL_PCD_Is_Suspended()) // computer is in sleep mode (USB off)
         {
             led_power_down(); // only the power LED is on
@@ -62,8 +65,12 @@ int main(void)
         
         uint32_t tick_now = HAL_GetTick();        
         led_process    (channel, tick_now);
+        uint32_t t0 = prof_now();
         buf_process    (channel, tick_now);
+        prof_add(PROF_BUF, t0);
+        t0 = prof_now();
         can_process    (channel, tick_now);
+        prof_add(PROF_CAN, t0);
         
         if (tick_now - tick_last >= 100)
         {

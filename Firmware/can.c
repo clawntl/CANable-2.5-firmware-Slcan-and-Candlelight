@@ -8,6 +8,7 @@
 
 #include "settings.h"
 #include "can.h"
+#include "profile.h"
 #include "error.h"
 #include "led.h"
 #include "utils.h"
@@ -553,7 +554,10 @@ void can_timer_100ms()
 
             // Suppress report of "Bus load = 0%" eternally
             if (new_busload > 0 || inst->old_busload_pct > 0)
+            {
                 control_report_busload(C, new_busload); // send busload report to the host
+                prof_report(C);                         // and the profiling readings (debug messages)
+            }
 
             inst->old_busload_pct = new_busload;
             inst->bit_count_total = 0;
