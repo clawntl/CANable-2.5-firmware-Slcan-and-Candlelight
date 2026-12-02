@@ -150,7 +150,9 @@ replacing them with an openly licensed stack is on the README's future plans.
 
 [`.github/workflows/build.yml`](../.github/workflows/build.yml) builds every board on each push and pull
 request (toolchain packages and compiler output are cached) and keeps the `.dfu` files as a workflow
-artifact. It never publishes by itself.
+artifact. Pushes to branches other than `main` also publish their `.dfu` files as a pre-release
+`test-<branch>` (replaced on every push) for testing; it is never "latest", so CAN Bench ignores it.
+Nothing else is published without the Release workflow.
 
 To release:
 

@@ -56,7 +56,8 @@ Add `Build/Make_<MCU>_Candle_<Board>` and `..._Slcan_<Board>` (copy a similar on
 Never edit `FIRMWARE_VERSION` or tag by hand for a release. Add changes under `## Unreleased`
 in `CHANGELOG.md`, then Actions → **Release** → Run workflow (*today* sets `FIRMWARE_VERSION` to
 today's date → tag `vYY.MM.DD`). `.github/workflows/build.yml` builds on every push and only
-publishes when called by the Release workflow for a version that has no tag yet. CAN Bench reads
+publishes when called by the Release workflow for a version that has no tag yet. Pushes to other branches than
+`main` publish a pre-release `test-<branch>` (never "latest") that `canable-hwtest` tests. CAN Bench reads
 the `.dfu` assets of the latest release, so keep the file names.
 
 ## Conventions
