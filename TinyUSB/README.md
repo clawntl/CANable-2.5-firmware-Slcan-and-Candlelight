@@ -3,7 +3,7 @@
 The USB device stack of both firmwares: [TinyUSB](https://github.com/hathach/tinyusb) by Ha Thach and
 contributors, MIT License ([LICENSE](LICENSE)).
 
-This folder is a copy of the parts the firmware uses — the device stack, the CDC class (Slcan) and the
+This folder is a copy of the parts the firmware uses — the device stack, the CDC definitions (`cdc.h`, used by Slcan's own driver) and the
 STM32 "fsdev" USB driver (STM32G0 / STM32G4) — from release **0.21.0**
 (commit `dae3f9a366bfcddbf9dcf1b48d7500286a849539`), with **one local patch** (below). Configure it in
 `Firmware/tusb_config.h`. To update, copy the same files from a newer release and apply the patch again
@@ -33,7 +33,7 @@ double-buffered stack, while the firmware itself was idle. Worth offering upstre
 |---|---|
 | `src/tusb.*`, `src/tusb_option.h`, `src/common/` | core, FIFO, types |
 | `src/device/` | device stack (enumeration, control transfers, class driver interface) |
-| `src/class/cdc/` | CDC ACM class (Slcan's virtual COM port) |
+| `src/class/cdc/` | CDC ACM class (only `cdc.h` is used) |
 | `src/osal/osal.h`, `osal_none.h` | no operating system |
 | `src/portable/st/stm32_fsdev/` | driver for the STM32 USB full-speed device peripheral |
 

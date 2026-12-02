@@ -76,7 +76,7 @@ Firmware/
   Candlelight/    gs_usb device class (usb_class.c: descriptors, MS OS descriptors, DFU run-time
                   interface), control requests (control.c), frame encoding and USB buffers (buffer.c),
                   protocol definitions (candlelight_def.h)
-  Slcan/          CDC serial device class (usb_class.c, usb_interface.c), command parser (control.c),
+  Slcan/          CDC serial device class (usb_class.c), command parser (control.c),
                   text frame encoding (buffer.c)
 STM32/            CMSIS and HAL drivers per processor family; Config/ holds linker scripts, start-up
                   code and the HAL configuration
@@ -87,7 +87,8 @@ Build/            GCC_Rules.mk (shared rules, FIRMWARE_VERSION), Make_<MCU>_<Can
 The main loop runs about 100 times per millisecond and services one channel per pass: LEDs, USB
 buffers (host → CAN and CAN → host), the CAN controller's receive FIFOs and error state, plus a 100 ms
 timer for busload and DFU. USB is serviced at the start of every pass (`usb_task()`): the USB interrupt
-only records events, and TinyUSB runs control requests and finished transfers from there. So the main
+handles the bulk data endpoints itself (both firmwares) and only records the other events; TinyUSB runs control
+requests from there. So the main
 loop must never block; a wait has to keep calling `usb_task()` (as the power-on blink does). Received CAN
 frames are polled from the controller's FIFOs by the main loop. If USB is suspended (computer asleep), the
 loop idles with the LEDs off.
@@ -151,9 +152,10 @@ It replaced a stack derived from ST's USB device library, whose license was not 
   `usb_ctl_send()` / `usb_ctl_receive()`, and gets OUT data in `control_setup_OUT_data()`. Finished bulk
   transfers are handled in the USB interrupt (`xfer_isr`): the frames are stored and the next OUT transfer
   is started at once, because its endpoints are double-buffered.
-- **Slcan** (`Firmware/Slcan/`): TinyUSB's CDC ACM class with the same descriptors as before;
-  `usb_interface.c` reads commands from its receive FIFO and feeds the 4 kB transmit buffers into its
-  transmit FIFO.
+- **Slcan** (`Firmware/Slcan/`): its own CDC ACM class driver (`usb_class.c`) with the same descriptors as before. Packets from the host
+  are received into a ring of 64-byte buffers, and the 4 kB transmit buffers are sent directly, both
+  in the USB interrupt (`xfer_isr`). TinyUSB's CDC class is not used: it moves one packet per transfer through a
+  FIFO and finishes it in the main loop, which made Slcan 15 % slower.
 
 The descriptors are byte-for-byte the same as with the old stack, so existing drivers, Windows driver
 bindings (MS OS descriptors) and host software see no difference. Keep it that way: a changed descriptor

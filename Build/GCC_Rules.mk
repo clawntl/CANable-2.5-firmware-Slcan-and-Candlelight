@@ -143,7 +143,7 @@ $(CUBELIB_BUILD_DIR):
 #######################################
 
 FIRM_BUILD_DIR = $(BUILD_DIR)/$(TARGET_FIRMWARE)
-FIRM_SOURCES += control.c buffer.c usb_class.c usb_interface.c
+FIRM_SOURCES += control.c buffer.c usb_class.c
 # list of firmware specific library objects
 FIRM_OBJECTS += $(addprefix $(FIRM_BUILD_DIR)/,$(notdir $(FIRM_SOURCES:.c=.o)))
 
@@ -164,7 +164,7 @@ $(FIRM_BUILD_DIR):
 SOURCES = main.c system_$(MCU_SERIE).c system.c interrupts.c can.c error.c led.c dfu.c utils.c usb_device.c profile.c
 
 # USB device stack: TinyUSB (MIT), an unmodified copy in TinyUSB/ (see TinyUSB/README.md)
-TUSB_SOURCES = tusb.c common/tusb_fifo.c device/usbd.c class/cdc/cdc_device.c \
+TUSB_SOURCES = tusb.c common/tusb_fifo.c device/usbd.c \
                portable/st/stm32_fsdev/dcd_stm32_fsdev.c portable/st/stm32_fsdev/fsdev_common.c
 TUSB_BUILD_DIR = $(BUILD_DIR)/TinyUSB
 TUSB_OBJECTS = $(addprefix $(TUSB_BUILD_DIR)/,$(notdir $(TUSB_SOURCES:.c=.o)))

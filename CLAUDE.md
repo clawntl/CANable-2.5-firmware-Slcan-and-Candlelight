@@ -38,9 +38,9 @@ and, for behaviour, on real hardware. Say so when a change could not be tried on
 - USB: `TinyUSB/` is a TinyUSB release with one local patch (double-buffered bulk OUT in the fsdev driver,
   see `TinyUSB/README.md`); don't edit it otherwise (settings in `Firmware/tusb_config.h`).
   `Firmware/usb_device.c` starts it and serves the common strings; `Firmware/Candlelight/usb_class.c`
-  is a TinyUSB class driver (gs_usb + DFU run-time interfaces, MS OS descriptors), Slcan uses TinyUSB's
-  CDC class (`Slcan/usb_class.c` descriptors, `Slcan/usb_interface.c` data). USB events are handled in
-  the main loop (`usb_task()`), not in interrupts: never block the main loop (waits must call `usb_task()`).
+  is a TinyUSB class driver (gs_usb + DFU run-time interfaces, MS OS descriptors), Slcan has its own
+  CDC class driver (`Slcan/usb_class.c`). Bulk transfers are handled in the USB interrupt, other USB events in
+  the main loop (`usb_task()`): never block the main loop (waits must call `usb_task()`).
   The descriptors must stay byte-for-byte compatible: hosts and Windows driver bindings depend on them.
 - `Samples/C++`, `Samples/C#`, `Samples/Python`: upstream's Candlelight demo applications
   (upstream calls them `SampleApplication C++` etc.).

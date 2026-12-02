@@ -6,7 +6,7 @@
     https://netcult.ch/elmue/CANable Firmware Update
 */
 
-#include "usb_interface.h"
+#include "usb_class.h"
 #include "buffer.h"
 #include "error.h"
 #include "control.h"
@@ -20,7 +20,6 @@ extern eUserFlags GLB_UserFlags[CHANNEL_COUNT];
 // ----- Member
 cdc_tx_buf   buf_cdc_tx = {0};
 can_tx_buf   buf_can_tx[CHANNEL_COUNT] = {0};
-uint32_t     cdc_tx_sent = 0; // bytes of the buffer being sent that USB has already taken
 char         slcan_str[SLCAN_MTU];
 uint8_t      slcan_str_index = 0;
 
@@ -44,11 +43,11 @@ void buf_clear_fifos(uint8_t channel, bool clear_can, bool clear_host)
 // This function is called approx 100 times in one millisecond from the main loop
 void buf_process(uint8_t channel, uint32_t tick_now)
 {
-    // Characters from the host (TinyUSB keeps them in its FIFO until they are read here;
-    // when the FIFO is full the host waits, so nothing is lost)
-    uint8_t  rx_data[CDC_DATA_FS_MAX_PACKET_SIZE];
-    uint32_t rx_len = usb_cdc_read(rx_data, sizeof(rx_data));
-    if (rx_len > 0)
+    // A packet of characters from the host (received in the USB interrupt; when all packet buffers
+    // are full the host waits, so nothing is lost)
+    uint32_t rx_len = 0;
+    const uint8_t* rx_data = usb_cdc_rx_packet(&rx_len);
+    if (rx_data != NULL)
     {
         // Fill up slcan_str until a carriage return is found, then parse the command
         for (uint32_t i = 0; i < rx_len; i++)
@@ -69,6 +68,7 @@ void buf_process(uint8_t channel, uint32_t tick_now)
                 slcan_str[slcan_str_index++] = rx_data[i];
             }
         }
+        usb_cdc_rx_done(); // rx_data is free again
     }
 
     // Process CDC transmit buffer
@@ -86,17 +86,15 @@ void buf_process(uint8_t channel, uint32_t tick_now)
     // collects in the head buffer, so USB carries few large transfers instead of many small ones
     // (at full bus load that leaves the main loop time to empty the CAN receive FIFO).
     uint32_t new_tail = (buf_cdc_tx.tail + 1) % BUF_CDC_TX_NUM_BUFS;
-    if (new_tail != buf_cdc_tx.head && cdc_tx_sent == 0 && !usb_cdc_tx_idle())
-        prof_count(PROF_IN_BUSY);
-    if (new_tail != buf_cdc_tx.head && (cdc_tx_sent > 0 || usb_cdc_tx_idle()))
+    // USB reads the buffer while it is sent: it becomes the new tail, which is never written.
+    if (new_tail != buf_cdc_tx.head)
     {
-        uint32_t len = buf_cdc_tx.msglen[new_tail];
-        cdc_tx_sent += usb_cdc_write((uint8_t*)buf_cdc_tx.data[new_tail] + cdc_tx_sent, len - cdc_tx_sent);
-        if (cdc_tx_sent >= len)
+        if (usb_cdc_tx_idle())
         {
-            cdc_tx_sent = 0;
+            usb_cdc_write((uint8_t*)buf_cdc_tx.data[new_tail], buf_cdc_tx.msglen[new_tail]);
             buf_cdc_tx.tail = new_tail;
         }
+        else prof_count(PROF_IN_BUSY);
     }
     
     // ------ Process can transmit buffer
