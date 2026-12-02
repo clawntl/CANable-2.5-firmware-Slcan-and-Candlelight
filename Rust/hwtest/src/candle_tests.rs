@@ -388,7 +388,8 @@ pub fn socketcan(run: &mut Run, key: &str) {
     let dump = Command::new("candump").args(["-n", &n.to_string(), "-T", "8000", &can]).stdout(std::process::Stdio::piped()).spawn();
     std::thread::sleep(Duration::from_millis(300));
     let t0 = Instant::now();
-    let _ = sh(&format!("cangen {can} -n {n} -g 0 -I 123 -L 8 -D i"));
+    // -g 2: a 2 ms gap, so the kernel queue never fills (with -g 0 cangen stops at "No buffer space")
+    let _ = sh(&format!("cangen {can} -n {n} -g 2 -I 123 -L 8 -D i"));
     let got = dump.and_then(|c| c.wait_with_output()).map(|o| String::from_utf8_lossy(&o.stdout).lines().count()).unwrap_or(0);
     let secs = t0.elapsed().as_secs_f64();
     let _ = sh(&format!("sudo ip link set {can} down"));
