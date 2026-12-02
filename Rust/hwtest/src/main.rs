@@ -29,7 +29,7 @@ Connect ONE adapter (no CAN bus needed: the tests use internal loopback), close 
   canable-hwtest all [--interactive]
       Test everything: the latest release, then the firmware of every branch build on GitHub (test
       pre-releases), for Candlelight and Slcan, and screenshots of every CAN Bench branch build with
-      the adapter. With --interactive the branch that changes USB also gets the replug and sleep tests.
+      the adapter. The replug and sleep tests (asked at the start) run last, on the branch that changes USB.
       Linux: the SocketCAN test runs too when can-utils is installed. Ends with the release firmware.
 
   canable-hwtest compare --candidate <FILES> [--baseline <FILES>] [options]
@@ -48,7 +48,10 @@ a .zip (for example the firmware artifact of a GitHub Actions run), or one .dfu 
 Options:
   --kinds both|candlelight|slcan   firmware types to test (default: both)
   --finish candidate|baseline|none which firmware to leave on the adapter after compare (default: candidate)
-  --interactive                    also ask you to unplug/replug the adapter and to sleep the computer
+  --replug / --no-replug           unplug/replug test at the end (you unplug the adapter 3 times)
+  --sleep / --no-sleep             sleep test at the end (you put the computer to sleep and wake it)
+  --interactive                    both of the above. Without these options the tool asks at the start;
+                                   everything else then runs on its own, the hands-on tests come last
   --interactive-on <BRANCH>        all: which branch gets those tests (default: the one with usb in its name)
   --socketcan                      Linux: also test through the kernel driver (needs can-utils and sudo)
   --can-bench <PATH>               take screenshots of CAN Bench with this adapter at the end
@@ -63,6 +66,9 @@ pub struct Opts {
     pub seconds: f64,
     pub frames: usize,
     interactive: bool,
+    /// hands-on tests at the end: None = ask at the start
+    replug: Option<bool>,
+    sleep: Option<bool>,
     socketcan: bool,
     kinds: Vec<&'static str>,
     finish: String,
@@ -84,6 +90,8 @@ fn parse_args(args: &[String]) -> Result<Opts, String> {
         seconds: 5.0,
         frames: 500,
         interactive: false,
+        replug: None,
+        sleep: None,
         socketcan: false,
         kinds: vec!["Candlelight", "Slcan"],
         finish: "candidate".into(),
@@ -107,7 +115,14 @@ fn parse_args(args: &[String]) -> Result<Opts, String> {
         match args[i].as_str() {
             "--seconds" => o.seconds = val(&mut i)?.parse().map_err(|_| "--seconds needs a number")?,
             "--frames" => o.frames = val(&mut i)?.parse().map_err(|_| "--frames needs a number")?,
-            "--interactive" => o.interactive = true,
+            "--interactive" => {
+                o.replug = Some(true);
+                o.sleep = Some(true);
+            }
+            "--replug" => o.replug = Some(true),
+            "--no-replug" => o.replug = Some(false),
+            "--sleep" => o.sleep = Some(true),
+            "--no-sleep" => o.sleep = Some(false),
             "--socketcan" => o.socketcan = true,
             "--kinds" => {
                 o.kinds = match val(&mut i)?.to_lowercase().as_str() {
@@ -148,6 +163,21 @@ fn main() {
     };
     if cmd == "all" && cfg!(target_os = "linux") {
         opts.socketcan = true; // skipped by itself when can-utils is not installed
+    }
+    if matches!(cmd, "all" | "compare" | "test") {
+        // ask now, so that everything else can run without anybody watching
+        use std::io::IsTerminal;
+        let ask = std::io::stdin().is_terminal();
+        if opts.replug.is_none() {
+            opts.replug = Some(ask && yes_no("At the end, test unplugging and plugging in the adapter (3 times, you do it)?"));
+        }
+        if opts.sleep.is_none() {
+            opts.sleep = Some(ask && yes_no("At the end, test sleep (you put the computer to sleep and wake it)?"));
+        }
+        opts.interactive = opts.replug == Some(true) || opts.sleep == Some(true);
+        if opts.interactive {
+            println!("\nEverything else now runs on its own; the tool beeps when it needs you.");
+        }
     }
     let r = match cmd {
         "list" => list(),
@@ -364,7 +394,7 @@ fn test(opts: &Opts) -> Result<usize, String> {
     let mut run = Run::new(&format!("current {kind}"), "firmware on the adapter");
     run_suite(&mut run, &key, kind, opts);
     if opts.interactive {
-        interactive(&mut run, &key, kind);
+        interactive(&mut run, &key, kind, opts);
     }
     report.runs.push(run);
     finish_report(&report, opts)
@@ -439,8 +469,11 @@ fn compare(opts: &Opts) -> Result<usize, String> {
     report.note(format!("Baseline: {}", baseline.source));
     report.note(format!("Candidate: {}", candidate.source));
     let cands = vec![("candidate".to_string(), candidate)];
-    if !test_sets(&mut report, &key, &det, opts, &baseline, &cands, if opts.interactive { Some("candidate") } else { None }) {
+    if !test_sets(&mut report, &key, &det, opts, &baseline, &cands) {
         return finish_report(&report, opts);
+    }
+    if opts.interactive {
+        hands_on(&mut report, &key, &det, opts, "candidate", &cands[0].1);
     }
 
     let end = match opts.finish.as_str() {
@@ -468,7 +501,6 @@ fn test_sets(
     opts: &Opts,
     baseline: &files::FwSet,
     candidates: &[(String, files::FwSet)],
-    interactive_for: Option<&str>,
 ) -> bool {
     let all: Vec<(&str, &files::FwSet, bool)> =
         std::iter::once(("baseline", baseline, true)).chain(candidates.iter().map(|(l, s)| (l.as_str(), s, false))).collect();
@@ -487,9 +519,6 @@ fn test_sets(
                 return false;
             }
             run_suite(&mut run, key, kind, opts);
-            if interactive_for == Some(label) {
-                interactive(&mut run, key, kind);
-            }
             report.runs.push(run);
             let _ = report.save(&opts.report, "CANable hardware test (in progress)");
         }
@@ -553,8 +582,13 @@ fn all(opts: &Opts) -> Result<usize, String> {
     if let Some(b) = &interactive_for {
         report.note(format!("Replug and sleep tests on: {b}"));
     }
-    if !test_sets(&mut report, &key, &det, opts, &baseline, &candidates, interactive_for.as_deref()) {
+    if !test_sets(&mut report, &key, &det, opts, &baseline, &candidates) {
         return finish_report(&report, opts);
+    }
+    if let Some(b) = &interactive_for {
+        if let Some((_, set)) = candidates.iter().find(|(l, _)| l == b) {
+            hands_on(&mut report, &key, &det, opts, b, set);
+        }
     }
 
     // leave the adapter with the release firmware, then let every CAN Bench test build look at it
@@ -574,10 +608,36 @@ fn all(opts: &Opts) -> Result<usize, String> {
     finish_report(&report, opts)
 }
 
+/// The hands-on tests, after all automatic ones: flash each firmware type of `set` again and
+/// add the results to its test run.
+fn hands_on(report: &mut Report, key: &str, det: &fwmatch::Detected, opts: &Opts, label: &str, set: &files::FwSet) {
+    print!("\x07");
+    println!("\n=== Hands-on tests ({label}) – your turn ===");
+    for kind in &opts.kinds {
+        let Some(file) = set.pick(kind, det) else { continue };
+        let mut flash = Run::new(&format!("hands-on {kind}"), &file.name);
+        if !flash_step(&mut flash, key, file, opts) {
+            report.note(format!("Hands-on tests: flashing {kind} failed"));
+            return;
+        }
+        let name = format!("{label} {kind}");
+        if let Some(run) = report.runs.iter_mut().find(|r| r.label == name) {
+            interactive(run, key, kind, opts);
+        }
+        let _ = report.save(&opts.report, "CANable hardware test (in progress)");
+    }
+}
+
 /// Replugging and sleep: things only a person can do.
-fn interactive(run: &mut Run, key: &str, kind: &str) {
+fn interactive(run: &mut Run, key: &str, kind: &str, opts: &Opts) {
     let ask = prompt(true);
+    let (replug, sleep) = (opts.replug == Some(true), opts.sleep == Some(true));
+    print!("\x07");
+    println!("\n--- {kind} ---");
     for i in 1..=3 {
+        if !replug {
+            break;
+        }
         println!("\n>>> Replug test {i} of 3: unplug the adapter now.");
         if adapter::wait_gone(key, Duration::from_secs(60)).is_none() {
             run.add(&format!("Replug {i}"), Status::Skip, "the adapter was not unplugged within 60 s");
@@ -587,14 +647,24 @@ fn interactive(run: &mut Run, key: &str, kind: &str) {
         let back = adapter::wait_for(key, Duration::from_secs(60), |m| m.name() == kind);
         run.add(&format!("Replug {i}: found again"), if back.is_some() { Status::Pass } else { Status::Fail }, "");
     }
-    std::thread::sleep(Duration::from_millis(1500));
-    quick_check(run, key, kind, "after replugging");
-    ask("Sleep test: put the computer to sleep (suspend), wake it after about 10 s, log in, then come back here.");
-    let back = adapter::wait_for(key, Duration::from_secs(30), |m| m.name() == kind);
-    run.add("After sleep: found again", if back.is_some() { Status::Pass } else { Status::Fail }, "");
-    std::thread::sleep(Duration::from_millis(1500));
-    quick_check(run, key, kind, "after sleep");
-    let blink = yes_no("Did the LEDs blink 4 times each time the adapter was plugged in, and after waking up?");
+    if replug {
+        std::thread::sleep(Duration::from_millis(1500));
+        quick_check(run, key, kind, "after replugging");
+    }
+    if sleep {
+        ask("Sleep test: put the computer to sleep (suspend), wake it after about 10 s, log in, then come back here.");
+        let back = adapter::wait_for(key, Duration::from_secs(30), |m| m.name() == kind);
+        run.add("After sleep: found again", if back.is_some() { Status::Pass } else { Status::Fail }, "");
+        std::thread::sleep(Duration::from_millis(1500));
+        quick_check(run, key, kind, "after sleep");
+    }
+    let blink = yes_no(if replug && sleep {
+        "Did the LEDs blink 4 times each time the adapter was plugged in, and after waking up?"
+    } else if replug {
+        "Did the LEDs blink 4 times each time the adapter was plugged in?"
+    } else {
+        "Did the LEDs blink 4 times after waking up?"
+    });
     run.add("LEDs blink at start-up (your answer)", if blink { Status::Pass } else { Status::Fail }, "");
 }
 

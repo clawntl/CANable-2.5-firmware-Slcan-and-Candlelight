@@ -11,25 +11,27 @@ Connect **one** adapter (no CAN bus needed) and close CAN Bench. Then:
 **Linux (CachyOS)** — in a terminal:
 
 ```sh
-curl -fsSLo canable-hwtest https://github.com/clawntl/CANable-2.5-firmware-Slcan-and-Candlelight/releases/download/test-claude-hwtest/canable-hwtest-linux && chmod +x canable-hwtest && ./canable-hwtest all --interactive
+curl -fsSLo canable-hwtest https://github.com/clawntl/CANable-2.5-firmware-Slcan-and-Candlelight/releases/download/test-claude-hwtest/canable-hwtest-linux && chmod +x canable-hwtest && ./canable-hwtest all
 ```
 
 **Windows** — in PowerShell:
 
 ```powershell
-irm https://github.com/clawntl/CANable-2.5-firmware-Slcan-and-Candlelight/releases/download/test-claude-hwtest/canable-hwtest-windows.exe -OutFile canable-hwtest.exe; .\canable-hwtest.exe all --interactive
+irm https://github.com/clawntl/CANable-2.5-firmware-Slcan-and-Candlelight/releases/download/test-claude-hwtest/canable-hwtest-windows.exe -OutFile canable-hwtest.exe; .\canable-hwtest.exe all
 ```
 
 `all` downloads by itself: the latest firmware release, the firmware of every branch build (CI publishes
 each branch as a pre-release `test-<branch>`; identical builds are tested once) and every CAN Bench branch
 build. It flashes and tests the release and each branch, for Candlelight and Slcan, and finally lets each
 CAN Bench build take screenshots with the adapter. It ends with the release firmware on the adapter.
-With `--interactive` it asks you to unplug/replug the adapter and to sleep the computer — on the branch
-that changes USB (`claude/tinyusb`). On Linux it also tests SocketCAN when `can-utils` is installed
+At the start it asks two questions: whether to test unplugging/replugging the adapter, and whether to
+test sleep (both on the branch that changes USB, `claude/tinyusb`). Everything else then runs on its own;
+those hands-on tests come last, and the tool beeps when it needs you. (`--replug`, `--no-replug`,
+`--sleep`, `--no-sleep` or `--interactive` answer the questions in advance.) On Linux it also tests SocketCAN when `can-utils` is installed
 (Arch / CachyOS: `paru -S can-utils` from the AUR; Debian / Ubuntu: `sudo apt install can-utils`; it asks for your sudo password for `ip link`).
 
 Result: `hwtest-<number>/report.md` — comparison tables first, ⚠ marks anything that changed or got
-slower, screenshots next to it. Leave out `--interactive` for a run without questions.
+slower, screenshots next to it.
 
 **Once per computer:**
 - Linux: the adapter, its serial port and the bootloader need CAN Bench's udev rule
