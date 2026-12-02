@@ -1278,7 +1278,7 @@ public class Candlelight : IDisposable
     }
 
     /// <summary>
-    /// Read the detailed documentation about pin BOOT0 on https://netcult.ch/elmue/CANable%20Firmware%20Update
+    /// Read about pin BOOT0 in docs/adapters.md (The BOOT0 problem)
     /// Enabling the pin needs not to be implemented here.
     /// The pin is automatically enabled when entering DFU mode with EnterDfuMode()
     /// </summary>
@@ -1296,7 +1296,7 @@ public class Candlelight : IDisposable
     }
 
     /// <summary>
-    /// Read the detailed documentation about pin BOOT0 on https://netcult.ch/elmue/CANable%20Firmware%20Update
+    /// Read about pin BOOT0 in docs/adapters.md (The BOOT0 problem)
     /// </summary>
     public bool IsBootPinEnabled()
     {
@@ -1914,7 +1914,7 @@ public class Candlelight : IDisposable
 
         // Here k_Status.me_State is either AppIdle or AppDetach or Error.
 
-        // returning AppDetach has been Added in CANable 2.5 to the firmware and means that the user must reconnect the USB cable.
+        // returning AppDetach has been added to the CANable 2.5 firmware and means that the user must reconnect the USB cable.
         // This happens only if the pin BOOT0 was disabled before calling EnterDfuMode()
         if (k_Status.me_State == eDfuState.AppDetach)
             throw new Exception("Please reconnect the USB cable or press the Reset button.");

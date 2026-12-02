@@ -166,7 +166,7 @@ def CandlelightDemo() -> None:
 
         # Set 500 kBaud and samplepoint 60%
         # Use the smallest possible prescaler!
-        # Urgently read: https://netcult.ch/elmue/CANable%20Firmware%20Update
+        # Urgently read: docs/can-bus-guide.md (Bit timing and sample point)
         s32_Clk_Mhz = gk_Info.mk_Capability.fclk_can // 1000000
         if   s32_Clk_Mhz ==  60: s_Display = gi_Candle.SetBitrate(False, 1, 71, 48) # STM32G0B1: CAN clock  60 MHZ
         elif s32_Clk_Mhz == 160: s_Display = gi_Candle.SetBitrate(False, 2, 95, 64) # STM32G431: CAN clock 160 MHZ
@@ -185,7 +185,7 @@ def CandlelightDemo() -> None:
 
             # Set 2 MBaud and samplepoint 60%
             # Use the same prescaler as for nominal baudrate!
-            # Urgently read: https://netcult.ch/elmue/CANable%20Firmware%20Update
+            # Urgently read: docs/can-bus-guide.md (Bit timing and sample point)
             if   s32_Clk_Mhz ==  60: s_Display = gi_Candle.SetBitrate(True, 1, 17, 12) # STM32G0B1: CAN clock  60 MHZ
             elif s32_Clk_Mhz == 160: s_Display = gi_Candle.SetBitrate(True, 2, 23, 16) # STM32G431: CAN clock 160 MHZ
             else:

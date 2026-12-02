@@ -615,7 +615,7 @@ bool USBD_SetupStageRequest()
 // Called from interrupt handler
 // Handle Microsoft OS SETUP requests (required for automatic driver installation on Windows)
 // Windows sends an interface request, but for testing with WinUSB it is required that also a device request is answered the same way.
-// For details read: https://netcult.ch/elmue/CANable Firmware Update
+// For details see docs/candlelight-protocol.md (Windows driver installation)
 // return true if request was handled
 bool USB_IRQ_CustomRequest(USBD_SetupReqTypedef *req)
 {

@@ -697,7 +697,7 @@ uint32_t Candlelight::EnableBusLoadReport(uint8_t u8_Interval)
     return CtrlTransfer(DIR_Out, EXT_ReqSetBusLoadReport, mu8_Channel, &u8_Interval, sizeof(u8_Interval));
 }
 
-// Read the detailed documentation about pin BOOT0 on https://netcult.ch/elmue/CANable%20Firmware%20Update
+// Read about pin BOOT0 in docs/adapters.md (The BOOT0 problem)
 // Enabling the pin needs not to be implemented here.
 // The pin is automatically enabled when entering DFU mode with EnterDfuMode()
 uint32_t Candlelight::DisableBootPin()
@@ -711,7 +711,7 @@ uint32_t Candlelight::DisableBootPin()
     return CtrlTransfer(DIR_Out, EXT_ReqSetPinStatus, mu8_Channel, &k_PinStatus, sizeof(k_PinStatus));
 }
 
-// Read the detailed documentation about pin BOOT0 on https://netcult.ch/elmue/CANable%20Firmware%20Update
+// Read about pin BOOT0 in docs/adapters.md (The BOOT0 problem)
 uint32_t Candlelight::IsBootPinEnabled(bool* pb_Enabled)
 {
     if (!mb_InitDone || mu8_Interface == FIRMW_UPDATE_INTERFACE)
@@ -1074,7 +1074,7 @@ uint32_t Candlelight::EnterDfuMode()
     {
         // Here k_Status.State is either DfuState_AppIdle or DfuState_AppDetach or DfuState_Error.
 
-        // returning AppDetach has been Added in CANable 2.5 to the firmware and means that the user must reconnect the USB cable.
+        // returning AppDetach has been added to the CANable 2.5 firmware and means that the user must reconnect the USB cable.
         // This happens only if the pin BOOT0 was disabled before calling EnterDfuMode()
         if (k_Status.State == DfuState_AppDetach)
         {

@@ -13,9 +13,11 @@ turns that heading into the new version; the section becomes the release notes o
   (e.g. `kTxFrameExt`, `EXT_DevFlagProtocolExt`), in the firmware and the C++, C# and Python
   samples. The values sent over USB are unchanged, so existing host software keeps working.
 
-- Documentation: ElmüSoft's manual is now also in Markdown in [docs/](docs/) (user manual, Slcan and
-  Candlelight developer manuals, firmware developer manual), plus a guide to building and releasing.
-- Repository tidied up: `docs/` (manual, images, reference datasheets), `Samples/` (demo
+- **New documentation** in [docs/](docs/), written for this repository and organised by task:
+  getting started, adapters, CAN bus guide, features, Slcan and Candlelight protocol references
+  (checked against the source), troubleshooting and firmware development. It replaces the original
+  HTML manual.
+- Repository tidied up: `docs/` (documentation, adapter photos, reference datasheets), `Samples/` (demo
   applications), a `LICENSE` file. The prebuilt `Binary Files/` folder is gone: download the
   `.dfu` files from the releases.
 - Python demo: `run.sh` works again (its `cd` line was broken).

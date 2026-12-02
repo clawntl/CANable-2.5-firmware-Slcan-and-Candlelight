@@ -7,7 +7,7 @@
 #pragma once
 
 // Classic CAN / CANFD nominal bitrates
-// For samplepoints read the chapter "Slcan Developer Manual" in the manual.
+// For samplepoints see docs/slcan-protocol.md (Bitrates).
 typedef enum 
 {
     CAN_NOM_BAUDRATE_10K   = '0', // S0
@@ -27,10 +27,10 @@ typedef enum
 } can_nom_baudrate;
 
 // CANFD data bitrates
-// For samplepoints read the chapter "Slcan Developer Manual" in the manual.
+// For samplepoints see docs/slcan-protocol.md (Bitrates).
 // ATTENTION: The command 'Y' is deprecated!
 // For CAN FD always use commands 's' and 'y' instead of 'S' and 'Y'.
-// Read the manual!
+// See docs/slcan-protocol.md.
 typedef enum 
 {
     CAN_DATA_BAUDRATE_500K = '0', // Y0

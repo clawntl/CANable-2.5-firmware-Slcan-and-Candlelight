@@ -367,10 +367,10 @@ eFeedback control_parse_str(uint8_t channel, char buf[], int len)
         // ----------------------------
 
         // Set baudrate 
-        // For samplepoints read the chapter "Slcan Developer Manual" in the manual.
+        // For samplepoints see docs/slcan-protocol.md (Bitrates).
         // ATTENTION: The command 'Y' is deprecated!
         // For CAN FD always use commands 's' and 'y' instead of 'S' and 'Y'.
-        // Read the manual!
+        // See docs/slcan-protocol.md.
         case 'S': // nominal
         case 'Y': // data
             if (len == 2) e_Ret = control_set_baudrate(channel, buf[0] == 'Y', buf[1]);
@@ -435,7 +435,7 @@ eFeedback control_parse_str(uint8_t channel, char buf[], int len)
                 return dfu_switch_to_bootloader(); // closes adapter
 
             // Set register OPTR, bit nSWBOOT0 = 0 --> Disable processor pin BOOT0 --> always boot into main flash memory
-            // Read https://netcult.ch/elmue/CANable Firmware Update
+            // See docs/adapters.md (The BOOT0 problem)
             // Enabling the pin needs not to be implemented here.
             // The pin is automatically enabled when entering DFU mode in dfu_switch_to_bootloader()
             if (strcmp(buf, "*Boot0:Off") == 0)
@@ -587,10 +587,10 @@ eFeedback control_parse_str(uint8_t channel, char buf[], int len)
 // set_data = false -> Set the nominal baudrate configuration of the CAN peripheral
 // set_data = true  -> Set the data    baudrate configuration of the CAN peripheral
 // ---------------------------------------------------------------------------------
-// For samplepoints read the chapter "Slcan Developer Manual" in the manual.
+// For samplepoints see docs/slcan-protocol.md (Bitrates).
 // ATTENTION: The command 'Y' is deprecated!
 // For CAN FD always use commands 's' and 'y' instead of 'S' and 'Y'.
-// IMPORTANT: Read the chapter "Samplepoint & Baudrate" in the HTML manual.
+// IMPORTANT: Read docs/can-bus-guide.md (Bit timing and sample point).
 eFeedback control_set_baudrate(uint8_t channel, bool set_data, char baud_chr)
 {
     uint64_t timing_values;

@@ -195,7 +195,7 @@ class Program
 
             // Set 500 kBaud and samplepoint 60%
             // Use the smallest possible prescaler!
-            // Urgently read: https://netcult.ch/elmue/CANable%20Firmware%20Update
+            // Urgently read: docs/can-bus-guide.md (Bit timing and sample point)
             switch (mk_Info.mk_Capability.ms32_CanClock / 1000000)
             {
                 case  60: mi_Candle.SetBitrate(false, 1, 71, 48, out s_Display); break; // STM32G0B1: CAN clock  60 MHZ
@@ -215,7 +215,7 @@ class Program
 
                 // Set 2 MBaud and samplepoint 60%
                 // Use the same prescaler as for nominal baudrate!
-                // Urgently read: https://netcult.ch/elmue/CANable%20Firmware%20Update
+                // Urgently read: docs/can-bus-guide.md (Bit timing and sample point)
                 switch (mk_Info.mk_Capability.ms32_CanClock / 1000000)
                 {
                     case  60: mi_Candle.SetBitrate(true, 1, 17, 12, out s_Display); break; // STM32G0B1: CAN clock  60 MHZ

@@ -45,7 +45,7 @@ class eUsbRequest(IntEnum):
 # These flags are used to enable/disable a mode with GS_ReqSetDeviceMode
 # and the same flags are returned as capability with commands GS_ReqGetCapabilities and GS_ReqGetCapabilitiesFD
 # Prefix GS_xxx  = legacy flags from Geschwister Schneider
-# Prefix EXT_xxx = new CANable 2.5 flags Added in CANable 2.5
+# Prefix EXT_xxx = flags of the extended CANable 2.5 protocol
 # Prefix MKB_xxx = flags added by Marc Kleine Budde to legacy firmware
 # transferred as 32 bit
 class eDeviceFlags(IntFlag):
@@ -325,7 +325,7 @@ class eErrFlagsCanID(IntFlag):
     Bus_is_off           = 0x0040   # bus off
     Bus_error            = 0x0080   # bus error
     Controller_restarted = 0x0100   # controller restarted
-    CRC_Error            = 0x0200   # Added in CANable 2.5
+    CRC_Error            = 0x0200   # added in CANable 2.5
 
 # ---------------
 
@@ -517,7 +517,7 @@ class kHostFrameLegacy(ctypes.Structure): # Legacy (size = 80 byte)
 # The extended protocol can also send string messages and calculates the bus load and has a lots of bugfixes.
 # See folder "Samples/C++" for a sample code how to generate precise timestamps using the performance counter in the CPU.
 # A new error reporting has been implemented that sends bus errors (passive, bus off, error counters) in an efficient way to the host.
-# For more details see https://netcult.ch/elmue/CANable Firmware Update
+# For more details see docs/candlelight-protocol.md
 # ---------------------------------------------------------------------------------
 
 # The buffer size for USB In and OUT transfer

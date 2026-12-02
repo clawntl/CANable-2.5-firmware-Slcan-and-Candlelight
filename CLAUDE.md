@@ -37,10 +37,11 @@ and, for behaviour, on real hardware. Say so when a change could not be tried on
 - `STM32/`: CMSIS and HAL drivers, upstream copies — don't edit.
 - `Samples/C++`, `Samples/C#`, `Samples/Python`: upstream's Candlelight demo applications
   (upstream calls them `SampleApplication C++` etc.).
-- `docs/`: `user-manual.md`, `slcan.md`, `candlelight.md`, `firmware-development.md` are generated
-  from upstream's `docs/User & Developer Manual.htm` by `docs/convert_manual.py` (needs pandoc) —
-  don't edit them by hand; `docs/README.md` and `docs/building.md` are this fork's own.
-  `docs/images/` (upstream `Images/`), `docs/reference/` (upstream `Documentation/`).
+- `docs/`: our own documentation, written for this fork (getting started, adapters, CAN bus guide,
+  features, Slcan and Candlelight protocol references, troubleshooting, firmware development).
+  Protocol facts in it were checked against the source: when you change a command, request,
+  structure or behaviour, update the matching reference and `features.md` in the same change.
+  `docs/images/adapters/` has adapter photos and schematics, `docs/reference/` third-party datasheets.
 - Releases (built by CI) replace upstream's `Binary Files/` folder, which this fork removed.
 
 ## New board
@@ -65,7 +66,8 @@ the `.dfu` assets of the latest release, so keep the file names.
 - Follow the existing C style: 4-space indents, aligned declarations, `// ---` section comments,
   upstream naming (`GLB_` globals, `SET_` settings).
 - Prefer keeping changes small and close to upstream so upstream fixes can still be merged.
-  Upstream paths differ (see Layout): when merging upstream, map `Images/` → `docs/images/`,
-  `Documentation/` → `docs/reference/`, `SampleApplication X` → `Samples/X`, and re-run
-  `docs/convert_manual.py` after a manual update.
+  Upstream paths differ (see Layout): when merging upstream, map `Documentation/` →
+  `docs/reference/` and `SampleApplication X` → `Samples/X`; upstream's manual is not kept here.
+  Identifiers are renamed (`ELM_` → `EXT_`, `…Elmue` → `…Ext`); the USB manufacturer string is
+  `ADAPTER_MAKER`.
 - Commit messages: a short imperative summary line, then a body explaining what and why.

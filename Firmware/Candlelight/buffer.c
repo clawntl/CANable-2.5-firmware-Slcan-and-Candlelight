@@ -621,7 +621,7 @@ buf_class* buf_get_inst_for_usb(uint8_t channel)
 }
 
 // ============================================ FIFO ===================================================
-// Fifo Added in CANable 2.5
+// Fifo added in CANable 2.5
 // This Fifo replaces the extremely ugly and clumsy ringbuffer of the legacy firmware
 
 void FifoReset(kFifo* Fifo, void* Ptr, int Size, int Capacity)

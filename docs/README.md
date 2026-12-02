@@ -1,19 +1,27 @@
 # Documentation
 
-| Document | For |
+Start with the document for what you want to do:
+
+| I want to… | Read |
 |---|---|
-| [User Manual](user-manual.md) | Everyone: supported adapters, Slcan vs. Candlelight, flashing, LEDs, CAN settings, bus errors, timing, multi-channel adapters, busload |
-| [Slcan – Application Developer Manual](slcan.md) | Writing software for the Slcan firmware (serial port): commands, responses, version info, packets, error reports |
-| [Candlelight – Application Developer Manual](candlelight.md) | Writing software for the Candlelight firmware (USB / gs_usb): demo applications in C++, C# and Python, 100 % busload demo, DFU mode |
-| [Firmware Developer Manual](firmware-development.md) | Changing the firmware: new boards, processors and quartz crystals, USB interface, uploading, compiling, version history |
-| [Building and releasing](building.md) | This fork: Linux build script, GitHub Actions, releases |
+| Put this firmware on my adapter and use it | [Getting started](getting-started.md) |
+| Find out which firmware file fits my adapter, or which adapter to buy | [Adapters](adapters.md) |
+| Understand bit timing, sample points, termination and bus errors | [CAN bus guide](can-bus-guide.md) |
+| See what the firmware can do beyond plain Slcan / Candlelight | [Features](features.md) |
+| Write software that talks to the **Slcan** firmware (serial port) | [Slcan protocol](slcan-protocol.md) |
+| Write software that talks to the **Candlelight** firmware (USB) | [Candlelight protocol](candlelight-protocol.md) |
+| Fix "adapter not found", driver problems, DFU problems, bus errors | [Troubleshooting](troubleshooting.md) |
+| Build the firmware, add a board, make a release | [Firmware development](firmware-development.md) |
 
-The first four are ElmüSoft's *User & Developer Manual*, converted to Markdown by
-[`convert_manual.py`](convert_manual.py). The original page is kept next to them as
-[User & Developer Manual.htm](User%20%26%20Developer%20Manual.htm) (open it in a browser), and the
-latest version is online at <https://netcult.ch/elmue/CANable%20Firmware%20Update>.
-Images and adapter schematics are in [images/](images/).
+Two words used throughout:
 
-[reference/](reference/) holds the datasheets and specifications the firmware is based on:
-ST's FDCAN and USB chapters and application notes (AN5348, AN3156, UM0391), the DFU functional
-descriptor, Bosch's CAN FD timing requirements and CiA's bit timing recommendations.
+- **Legacy mode** — how the firmware behaves when it is first plugged in: exactly like the classic
+  Slcan / Candlelight firmwares, so existing software (SocketCAN, python-can, SavvyCAN, slcand, …)
+  works unchanged.
+- **Extended mode** — switched on by the host software. It adds error reports, command feedback,
+  transmit confirmations, filters, busload, faster USB transfer and more (see [Features](features.md)).
+  [CAN Bench](https://github.com/clawntl/can-bench) and the [sample applications](../Samples/) use it.
+
+[images/adapters/](images/adapters/) has photos and schematics of the supported adapters;
+[reference/](reference/) has the datasheets and specifications the firmware is built on (ST's FDCAN
+and USB chapters, the DFU bootloader and DfuSe file format, Bosch and CiA bit timing papers).
