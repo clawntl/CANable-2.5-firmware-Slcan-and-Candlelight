@@ -30,6 +30,13 @@
 // ---- Classes
 // Candlelight uses its own class driver (Firmware/Candlelight/usb_class.c) and receives all vendor
 // requests in tud_vendor_control_xfer_cb(). Slcan uses TinyUSB's CDC class (virtual COM port).
+// Local patch in TinyUSB's fsdev driver: double-buffered bulk OUT endpoints (bit n = OUT endpoint n).
+// Candlelight's OUT endpoints 0x02, 0x04, 0x06: the next packet of a CAN FD frame (72 bytes = 2 packets)
+// is accepted while the previous one is copied, as with ST's USB stack.
+#if defined(Candlelight)
+    #define CFG_TUD_FSDEV_DOUBLE_BUFFERED_BULK_OUT  ((1u << 2) | (1u << 4) | (1u << 6))
+#endif
+
 #if defined(Slcan)
     #define CFG_TUD_CDC             1
     #define CFG_TUD_CDC_EP_BUFSIZE  64

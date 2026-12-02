@@ -158,6 +158,26 @@ TU_ATTR_ALWAYS_INLINE static inline xfer_ctl_t *xfer_ctl_ptr(uint8_t epnum, uint
   return &xfer_status[epnum][dir];
 }
 
+// --- CANable 2.5 (CAN Bench) local patch: double-buffered bulk OUT endpoints -----------------------
+// Upstream double-buffers isochronous endpoints only. A single-buffered bulk OUT endpoint NAKs the next
+// packet of a multi-packet transfer until the interrupt has copied the previous one, and hosts retry it
+// noticeably later: a CAN FD frame (72 bytes = 2 packets) then costs ~20 % throughput against ST's HAL,
+// which double-buffers bulk OUT. Endpoint numbers in this bitmask (bit n = OUT endpoint n) get both PMA
+// buffers, handled as in ST's HAL (HAL_PCD_EP_DB_Receive). The class must start its next transfer from
+// xfer_isr (in the interrupt), because the hardware may already hold the next transfer's first packet.
+#ifndef CFG_TUD_FSDEV_DOUBLE_BUFFERED_BULK_OUT
+  #define CFG_TUD_FSDEV_DOUBLE_BUFFERED_BULK_OUT 0
+#endif
+
+TU_ATTR_ALWAYS_INLINE static inline bool dbl_bulk_out_wanted(uint8_t ep_num) {
+  return ep_num < 16 && ((CFG_TUD_FSDEV_DOUBLE_BUFFERED_BULK_OUT >> ep_num) & 1u);
+}
+
+TU_ATTR_ALWAYS_INLINE static inline bool ep_is_dbl_bulk(uint32_t ep_reg) {
+  return ((ep_reg & U_EP_TYPE_MASK) == U_EP_BULK) && (ep_reg & U_EP_KIND);
+}
+// --- end of local patch ----------------------------------------------------------------------------
+
 #if defined(TUP_USBIP_FSDEV_CH32)
 // CH32 EP0 workaround: gate handshakes by switching EP0 type CONTROL<->BULK.
 // need_exclusive brackets the read-modify-write so the USB ISR can't race it.
@@ -345,18 +365,23 @@ static void handle_ctr_rx(uint32_t ep_id) {
 #endif
 
   uint8_t buf_id;
+  const bool dbl_bulk = ep_is_dbl_bulk(ep_reg); // local patch
   #if FSDEV_USE_SBUF_ISO == 0
-  bool const dbl_buf = is_iso;
+  bool const dbl_buf = is_iso || dbl_bulk;
   #else
-  bool const dbl_buf = false;
+  bool const dbl_buf = dbl_bulk;
   #endif
   if (dbl_buf) {
     buf_id = (ep_reg & U_EP_DTOG_RX) ? 0 : 1;
   } else {
     buf_id = BTABLE_BUF_RX;
   }
-  const uint16_t   rx_count = btable_get_count(ep_id, buf_id);
+  uint16_t         rx_count = btable_get_count(ep_id, buf_id);
   uint16_t         pma_addr = (uint16_t)btable_get_addr(ep_id, buf_id);
+  if (dbl_bulk && rx_count > xfer->total_len - xfer->queued_len) {
+    // local patch: double-buffered buffers accept full packets; never write past the transfer's buffer
+    rx_count = (uint16_t)(xfer->total_len - xfer->queued_len);
+  }
   fsdev_pma_buf_t *pma_buf  = PMA_BUF_AT(pma_addr);
 
   if (xfer->ff) {
@@ -366,17 +391,34 @@ static void handle_ctr_rx(uint32_t ep_id) {
   }
   xfer->queued_len += rx_count;
 
+  if (dbl_bulk) {
+    // local patch: the packet has been copied, give its buffer back to the hardware (HAL_PCD_EP_DB_Receive:
+    // toggle SW_BUF = DTOG_TX when it equals DTOG_RX as read with this packet)
+    if (((ep_reg & U_EP_DTOG_TX) != 0) == ((ep_reg & U_EP_DTOG_RX) != 0)) {
+      uint32_t reg = (ep_read(ep_id) | U_EP_CTR_TX | U_EP_CTR_RX) & U_EPREG_MASK;
+      ep_write(ep_id, reg | U_EP_DTOG_TX, true);
+    }
+  }
+
   if ((rx_count < xfer->max_packet_size) || (xfer->queued_len >= xfer->total_len)) {
     // all bytes received or short packet
 
     // For ch32v203: reset rx bufsize to mps to prevent race condition to cause PMAOVR (occurs with msc write10)
     btable_set_rx_bufsize(ep_id, BTABLE_BUF_RX, xfer->max_packet_size);
 
-    dcd_event_xfer_complete(0, ep_num, xfer->queued_len, XFER_RESULT_SUCCESS, true);
-
-    // ch32 seems to unconditionally accept ZLP on EP0 OUT, which can incorrectly use queued_len of previous
-    // transfer. So reset total_len and queued_len to 0.
-    xfer->total_len = xfer->queued_len = 0;
+    // local patch: reset before reporting, so that a transfer the class starts from xfer_isr (inside this
+    // call) keeps its length. Upstream resets after the call (meant for ch32 EP0), which cleared it.
+    if (ep_num == 0) {
+      // ch32 seems to unconditionally accept ZLP on EP0 OUT, which can incorrectly use queued_len of previous
+      // transfer. So reset total_len and queued_len to 0.
+      const uint16_t done = xfer->queued_len;
+      xfer->total_len = xfer->queued_len = 0;
+      dcd_event_xfer_complete(0, ep_num, done, XFER_RESULT_SUCCESS, true);
+    } else {
+      dcd_event_xfer_complete(0, ep_num, xfer->queued_len, XFER_RESULT_SUCCESS, true);
+    }
+  } else if (dbl_bulk) {
+    // local patch: both buffers stay active, nothing to re-arm
   } else {
     // Set endpoint active again for receiving more data. Note that isochronous endpoints stay active always
     if (!is_iso) {
@@ -524,9 +566,10 @@ static uint8_t dcd_ep_alloc(uint8_t ep_addr, uint8_t ep_type) {
     }
 
   #if FSDEV_USE_SBUF_ISO == 0
-    bool const dbl_buf = ep_type == TUSB_XFER_ISOCHRONOUS;
+    bool const dbl_buf = ep_type == TUSB_XFER_ISOCHRONOUS ||
+                         (ep_type == TUSB_XFER_BULK && dir == TUSB_DIR_OUT && dbl_bulk_out_wanted(epnum)); // local patch
   #else
-    bool const dbl_buf = false;
+    bool const dbl_buf = ep_type == TUSB_XFER_BULK && dir == TUSB_DIR_OUT && dbl_bulk_out_wanted(epnum); // local patch
   #endif
 
     // If EP of current direction is not allocated
@@ -604,13 +647,28 @@ bool dcd_edpt_open(uint8_t rhport, const tusb_desc_endpoint_t *desc_ep) {
       TU_ASSERT(false);
   }
 
-  /* Create a packet memory buffer area. */
-  uint16_t pma_addr = (uint16_t)dcd_pma_alloc(packet_size, false);
-  btable_set_addr(ep_idx, dir == TUSB_DIR_IN ? BTABLE_BUF_TX : BTABLE_BUF_RX, pma_addr);
-
   xfer_ctl_t *xfer      = xfer_ctl_ptr(ep_num, dir);
   xfer->max_packet_size = packet_size;
   xfer->ep_idx          = ep_idx;
+
+  if (desc_ep->bmAttributes.xfer == TUSB_XFER_BULK && dir == TUSB_DIR_OUT && dbl_bulk_out_wanted(ep_num)) {
+    // local patch: double-buffered bulk OUT (as HAL USB_ActivateEndpoint): buffer 0 in the TX slot,
+    // buffer 1 in the RX slot, DTOG_RX = 0, SW_BUF (DTOG_TX) = 0, TX disabled
+    uint32_t pma_addr = dcd_pma_alloc(packet_size, true);
+    btable_set_addr(ep_idx, 0, (uint16_t)pma_addr);
+    btable_set_addr(ep_idx, 1, (uint16_t)(pma_addr >> 16));
+    ep_reg |= U_EP_KIND;
+    ep_change_status(&ep_reg, TUSB_DIR_OUT, EP_STAT_NAK);
+    ep_change_dtog(&ep_reg, TUSB_DIR_OUT, 0);
+    ep_change_status(&ep_reg, TUSB_DIR_IN, EP_STAT_DISABLED);
+    ep_change_dtog(&ep_reg, TUSB_DIR_IN, 0);
+    ep_write(ep_idx, ep_reg, true);
+    return true;
+  }
+
+  /* Create a packet memory buffer area. */
+  uint16_t pma_addr = (uint16_t)dcd_pma_alloc(packet_size, false);
+  btable_set_addr(ep_idx, dir == TUSB_DIR_IN ? BTABLE_BUF_TX : BTABLE_BUF_RX, pma_addr);
 
   ep_change_status(&ep_reg, dir, EP_STAT_NAK);
   ep_change_dtog(&ep_reg, dir, 0);
@@ -769,11 +827,14 @@ static bool edpt_xfer(uint8_t rhport, uint8_t ep_num, tusb_dir_t dir) {
     uint16_t cnt = tu_min16(xfer->total_len, xfer->max_packet_size);
 
   #if FSDEV_USE_SBUF_ISO == 0
-    bool const dbl_buf = ep_is_iso(ep_reg);
+    bool const dbl_buf = ep_is_iso(ep_reg) || ep_is_dbl_bulk(ep_reg); // local patch
   #else
-    bool const dbl_buf = false;
+    bool const dbl_buf = ep_is_dbl_bulk(ep_reg); // local patch
   #endif
     if (dbl_buf) {
+      if (ep_is_dbl_bulk(ep_reg)) {
+        cnt = xfer->max_packet_size; // local patch: a packet may already be in a buffer; accept full packets
+      }
       btable_set_rx_bufsize(ep_idx, 0, cnt);
       btable_set_rx_bufsize(ep_idx, 1, cnt);
     } else {

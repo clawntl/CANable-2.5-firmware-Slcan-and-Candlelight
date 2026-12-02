@@ -77,15 +77,11 @@ static void usb_irq()
 {
     uint32_t t0 = prof_now();
     tud_int_handler(0);
-    usb_class_after_irq();
     prof_add(PROF_USB_IRQ, t0);
 }
 void USB_LP_IRQHandler()       { usb_irq(); }
 void USB_HP_IRQHandler()       { usb_irq(); }
 void USB_UCPD1_2_IRQHandler()  { usb_irq(); }
-
-// Candlelight starts its next transfers here (Candlelight/usb_class.c); nothing to do for Slcan.
-__attribute__((weak)) void usb_class_after_irq() {}
 
 // ---- Strings
 

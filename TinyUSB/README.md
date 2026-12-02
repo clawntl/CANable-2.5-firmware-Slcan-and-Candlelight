@@ -3,10 +3,28 @@
 The USB device stack of both firmwares: [TinyUSB](https://github.com/hathach/tinyusb) by Ha Thach and
 contributors, MIT License ([LICENSE](LICENSE)).
 
-This folder is an **unmodified copy** of the parts the firmware uses — the device stack, the CDC class
-(Slcan) and the STM32 "fsdev" USB driver (STM32G0 / STM32G4) — from release **0.21.0**
-(commit `dae3f9a366bfcddbf9dcf1b48d7500286a849539`). Don't edit it: configure it in
-`Firmware/tusb_config.h`, and update it by copying the same files from a newer release.
+This folder is a copy of the parts the firmware uses — the device stack, the CDC class (Slcan) and the
+STM32 "fsdev" USB driver (STM32G0 / STM32G4) — from release **0.21.0**
+(commit `dae3f9a366bfcddbf9dcf1b48d7500286a849539`), with **one local patch** (below). Configure it in
+`Firmware/tusb_config.h`. To update, copy the same files from a newer release and apply the patch again
+(or drop it if TinyUSB gained the feature).
+
+## Local patch: double-buffered bulk OUT endpoints
+
+`src/portable/st/stm32_fsdev/dcd_stm32_fsdev.c`, every change marked `local patch`:
+
+- New option `CFG_TUD_FSDEV_DOUBLE_BUFFERED_BULK_OUT` (bitmask of OUT endpoint numbers, default 0 = upstream
+  behaviour). Those bulk OUT endpoints get both PMA buffers and are handled like ST's HAL does
+  (`HAL_PCD_EP_DB_Receive`): data is in buffer 0 when DTOG_RX is set; afterwards SW_BUF is toggled when it
+  equals DTOG_RX. Candlelight sets it for its OUT endpoints 2, 4, 6.
+- On OUT completion the transfer's length is reset only for endpoint 0, and before the completion is
+  reported, so a class may start its next transfer from `xfer_isr` (it must, for double-buffered
+  endpoints: the next packet may already be waiting).
+
+Why: a single-buffered bulk OUT endpoint NAKs the second packet of a transfer until the first has been
+copied, and hosts retry it noticeably later. Measured on a WeAct Studio v2 (STM32G431) with
+`canable-hwtest`: CAN FD frames (72 bytes = 2 packets) reached only ~5200 frames/s against ~6800 with ST's
+double-buffered stack, while the firmware itself was idle. Worth offering upstream.
 
 | Path | Contents |
 |---|---|

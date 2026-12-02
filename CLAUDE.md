@@ -35,7 +35,8 @@ and, for behaviour, on real hardware. Say so when a change could not be tried on
 - `Build/bin2dfu.py` (.bin → DfuSe .dfu: target "Internal Flash", 0x08000000, 0483:DF11),
   `Build/build_all.sh`, `Build/bump_version.py`.
 - `STM32/`: CMSIS and HAL drivers, upstream copies — don't edit.
-- USB: `TinyUSB/` is an unmodified TinyUSB release (don't edit; settings in `Firmware/tusb_config.h`).
+- USB: `TinyUSB/` is a TinyUSB release with one local patch (double-buffered bulk OUT in the fsdev driver,
+  see `TinyUSB/README.md`); don't edit it otherwise (settings in `Firmware/tusb_config.h`).
   `Firmware/usb_device.c` starts it and serves the common strings; `Firmware/Candlelight/usb_class.c`
   is a TinyUSB class driver (gs_usb + DFU run-time interfaces, MS OS descriptors), Slcan uses TinyUSB's
   CDC class (`Slcan/usb_class.c` descriptors, `Slcan/usb_interface.c` data). USB events are handled in

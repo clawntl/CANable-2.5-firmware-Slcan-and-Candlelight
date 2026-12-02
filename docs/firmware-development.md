@@ -134,8 +134,10 @@ stops with "Quartz frequency not implemented" otherwise).
 
 ## The USB stack
 
-Both firmwares use [TinyUSB](https://github.com/hathach/tinyusb) (MIT), copied unmodified into
-[`TinyUSB/`](../TinyUSB/) (version and contents in its README) and configured in `Firmware/tusb_config.h`.
+Both firmwares use [TinyUSB](https://github.com/hathach/tinyusb) (MIT), copied into
+[`TinyUSB/`](../TinyUSB/) with one local patch — double-buffered bulk OUT endpoints in the STM32 driver,
+needed for full CAN FD throughput (version, contents and patch in its README) — and configured in
+`Firmware/tusb_config.h`.
 It replaced a stack derived from ST's USB device library, whose license was not open source.
 
 - **Common** (`Firmware/usb_device.c`): enables the USB clock and starts TinyUSB, forwards the USB
@@ -146,7 +148,9 @@ It replaced a stack derived from ST's USB device library, whose license was not 
   TinyUSB passes every vendor request to `tud_vendor_control_xfer_cb()`, which answers the Microsoft OS
   descriptor requests and hands the Candlelight requests to `control.c`; class requests to the DFU
   interface (detach, status) are answered by the driver. `control.c` answers a request with
-  `usb_ctl_send()` / `usb_ctl_receive()`, and gets OUT data in `control_setup_OUT_data()`.
+  `usb_ctl_send()` / `usb_ctl_receive()`, and gets OUT data in `control_setup_OUT_data()`. Finished bulk
+  transfers are handled in the USB interrupt (`xfer_isr`): the frames are stored and the next OUT transfer
+  is started at once, because its endpoints are double-buffered.
 - **Slcan** (`Firmware/Slcan/`): TinyUSB's CDC ACM class with the same descriptors as before;
   `usb_interface.c` reads commands from its receive FIFO and feeds the 4 kB transmit buffers into its
   transmit FIFO.
