@@ -1,9 +1,11 @@
 Licenses in this repository
 
 - Firmware/ (the CANable 2.5 firmware) and Build/: MIT License, below. Each source file names its
-  authors in its header.
-- STM32/ (CMSIS and STM32 HAL drivers): the licenses in those files (ST SLA0044, BSD-3-Clause,
-  Apache-2.0).
+  authors in its header. Exception: the USB stack files derived from ST's USB device library are
+  under ST's Ultimate Liberty license SLA0044 (www.st.com/SLA0044), as their headers say:
+  Firmware/usb_core.*, usb_ctrlreq.*, usb_ioreq.*, usb_def.h, usb_lowlevel.c and
+  Firmware/Slcan/usb_class.*, Firmware/Slcan/usb_interface.c.
+- STM32/ (CMSIS and STM32 HAL drivers): the licenses in those files (Apache-2.0, BSD-3-Clause).
 - Samples/: BSD 3-Clause License, see Samples/*/Source/License.txt.
 - docs/reference/: third-party documents (Bosch, CiA, ST, USB), owned by their publishers.
 
