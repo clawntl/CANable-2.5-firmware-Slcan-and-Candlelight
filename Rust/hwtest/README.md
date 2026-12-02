@@ -32,9 +32,10 @@ Result: `hwtest-<number>/report.md` — comparison tables first, ⚠ marks anyth
 slower, screenshots next to it. Leave out `--interactive` for a run without questions.
 
 **Once per computer:**
-- Linux: CAN Bench's udev rule (installed by the CAN Bench Arch package) gives you access to the adapter
-  and the bootloader; for the Slcan serial port add yourself to `uucp`: `sudo usermod -aG uucp $USER`,
-  then log out and in. If the Slcan tests say the port is busy: `sudo systemctl stop ModemManager`.
+- Linux: the adapter, its serial port and the bootloader need CAN Bench's udev rule
+  (`/etc/udev/rules.d/60-can-bench.rules`). If it is missing, the tool offers to install it (one sudo
+  password) and may ask you to replug the adapter once. If the Slcan tests say the port is busy:
+  `sudo systemctl stop ModemManager`.
 - Windows: the STM32 bootloader needs the WinUSB driver (if CAN Bench has flashed this adapter, it has
   it). Otherwise the tool stops at "did not appear in DFU mode": Zadig → Options → List All Devices →
   "STM32 BOOTLOADER" → WinUSB → Install, then run the line again.

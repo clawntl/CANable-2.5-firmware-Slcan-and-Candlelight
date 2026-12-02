@@ -210,6 +210,68 @@ fn list() -> Result<usize, String> {
 }
 
 /// The adapter to test: the only one connected, or the one given with --serial.
+/// CAN Bench's udev rule (packaging/linux/60-can-bench.rules in the CAN Bench repository).
+const UDEV_RULE: &str = r#"# CAN Bench: let normal users open CANable 2.5 adapters without root (installed by canable-hwtest).
+# The number must stay below 73: systemd gives the logged-in user access to devices tagged "uaccess" in 73-seat-late.rules.
+SUBSYSTEM=="usb", ATTRS{idVendor}=="1d50", ATTRS{idProduct}=="606f", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="16d0", ATTRS{idProduct}=="117e", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="df11", MODE="0660", TAG+="uaccess"
+"#;
+
+/// Whether this program may open the adapter (Linux: needs the udev rule or root).
+fn can_open(m: &Mode) -> Result<(), String> {
+    match m {
+        Mode::Candle(d) | Mode::Boot(d) => adapter::open(d).map(|_| ()),
+        Mode::Slcan { port, .. } => serialport::new(port, 115_200).open().map(|_| ()).map_err(|e| format!("Cannot open {port}: {e}")),
+    }
+}
+
+fn denied(e: &str) -> bool {
+    e.contains("ermission") || e.contains("errno 13") || e.contains("Access is denied")
+}
+
+/// The adapter to test, after making sure it can be opened: on Linux, offers to install the udev rule.
+fn choose_ready(opts: &Opts) -> Result<(String, Mode), String> {
+    let (key, m) = choose(opts)?;
+    let Err(e) = can_open(&m) else { return Ok((key, m)) };
+    if !denied(&e) || !cfg!(target_os = "linux") {
+        return Err(e);
+    }
+    let path = "/etc/udev/rules.d/60-can-bench.rules";
+    println!("\nLinux does not let this program open the adapter: {e}");
+    if std::path::Path::new(path).exists() {
+        println!("The rule {path} is installed but not active for this device yet.");
+    } else if yes_no(&format!("Install CAN Bench's udev rule ({path}) now? It asks for your sudo password once.")) {
+        let tmp = std::env::temp_dir().join("60-can-bench.rules");
+        std::fs::write(&tmp, UDEV_RULE).map_err(|e| e.to_string())?;
+        let ok = std::process::Command::new("sh")
+            .args(["-c", &format!("sudo install -m 644 '{}' {path} && sudo udevadm control --reload && sudo udevadm trigger", tmp.display())])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if !ok {
+            return Err(format!("Installing the rule failed. By hand: sudo cp {} {path} && sudo udevadm control --reload && sudo udevadm trigger", tmp.display()));
+        }
+        std::thread::sleep(Duration::from_secs(2));
+        if let Some(m) = adapter::find(&key) {
+            if can_open(&m).is_ok() {
+                println!("Rule installed – access works.");
+                return Ok((key, m));
+            }
+        }
+    } else {
+        return Err("Without the udev rule, run the tool with sudo, or install CAN Bench's Arch package (from its PR #4 build).".into());
+    }
+    // a device that was already plugged in gets its new permissions when it is plugged in again
+    println!("\n>>> Unplug the adapter and plug it in again.");
+    adapter::wait_gone(&key, Duration::from_secs(120)).ok_or("The adapter was not unplugged.")?;
+    let (m, _) = adapter::wait_for(&key, Duration::from_secs(120), |_| true).ok_or("The adapter did not come back.")?;
+    std::thread::sleep(Duration::from_secs(1));
+    can_open(&m).map_err(|e| format!("Still no access after replugging: {e}. Try running with sudo."))?;
+    println!("Access works.");
+    Ok((key, m))
+}
+
 fn choose(opts: &Opts) -> Result<(String, Mode), String> {
     let all = adapter::scan();
     match &opts.serial {
@@ -291,7 +353,7 @@ fn run_suite(run: &mut Run, key: &str, kind: &str, opts: &Opts) {
 }
 
 fn test(opts: &Opts) -> Result<usize, String> {
-    let (key, m) = choose(opts)?;
+    let (key, m) = choose_ready(opts)?;
     let kind = match m {
         Mode::Candle(_) => "Candlelight",
         Mode::Slcan { .. } => "Slcan",
@@ -345,7 +407,7 @@ fn flash_step(run: &mut Run, key: &str, file: &files::FwFile, opts: &Opts) -> bo
 
 fn flash_cmd(opts: &Opts) -> Result<usize, String> {
     let spec = opts.files.clone().unwrap_or_else(|| "release".into());
-    let (key, m) = choose(opts)?;
+    let (key, m) = choose_ready(opts)?;
     let det = detected(opts, &key, &m)?;
     let set = files::FwSet::load(&spec)?;
     let kind = match opts.kind.as_deref().map(str::to_lowercase).as_deref() {
@@ -368,7 +430,7 @@ fn flash_cmd(opts: &Opts) -> Result<usize, String> {
 
 fn compare(opts: &Opts) -> Result<usize, String> {
     let cand_spec = opts.candidate.clone().or_else(|| opts.files.clone()).ok_or("compare needs --candidate <FILES>")?;
-    let (key, m) = choose(opts)?;
+    let (key, m) = choose_ready(opts)?;
     let det = detected(opts, &key, &m)?;
     let baseline = files::FwSet::load(&opts.baseline)?;
     let candidate = files::FwSet::load(&cand_spec)?;
@@ -377,7 +439,9 @@ fn compare(opts: &Opts) -> Result<usize, String> {
     report.note(format!("Baseline: {}", baseline.source));
     report.note(format!("Candidate: {}", candidate.source));
     let cands = vec![("candidate".to_string(), candidate)];
-    test_sets(&mut report, &key, &det, opts, &baseline, &cands, if opts.interactive { Some("candidate") } else { None });
+    if !test_sets(&mut report, &key, &det, opts, &baseline, &cands, if opts.interactive { Some("candidate") } else { None }) {
+        return finish_report(&report, opts);
+    }
 
     let end = match opts.finish.as_str() {
         "baseline" => Some(&baseline),
@@ -405,7 +469,7 @@ fn test_sets(
     baseline: &files::FwSet,
     candidates: &[(String, files::FwSet)],
     interactive_for: Option<&str>,
-) {
+) -> bool {
     let all: Vec<(&str, &files::FwSet, bool)> =
         std::iter::once(("baseline", baseline, true)).chain(candidates.iter().map(|(l, s)| (l.as_str(), s, false))).collect();
     for (label, set, is_base) in all {
@@ -417,16 +481,20 @@ fn test_sets(
             let mut run = Run::new(&format!("{label} {kind}"), &format!("{} ({})", file.name, set.source));
             run.kind = kind.to_string();
             run.baseline = is_base;
-            if flash_step(&mut run, key, file, opts) {
-                run_suite(&mut run, key, kind, opts);
-                if interactive_for == Some(label) {
-                    interactive(&mut run, key, kind);
-                }
+            if !flash_step(&mut run, key, file, opts) {
+                report.runs.push(run);
+                report.note("Stopped: flashing failed, so the remaining firmwares were not tested (see the error above).");
+                return false;
+            }
+            run_suite(&mut run, key, kind, opts);
+            if interactive_for == Some(label) {
+                interactive(&mut run, key, kind);
             }
             report.runs.push(run);
             let _ = report.save(&opts.report, "CANable hardware test (in progress)");
         }
     }
+    true
 }
 
 /// Leaves the adapter with the Candlelight firmware of `set`.
@@ -440,7 +508,7 @@ fn finish_flash(key: &str, det: &fwmatch::Detected, set: Option<&files::FwSet>, 
 /// Everything: the release against every firmware test build (CI pre-releases "test-<branch>"),
 /// then screenshots of every CAN Bench test build with the adapter.
 fn all(opts: &Opts) -> Result<usize, String> {
-    let (key, m) = choose(opts)?;
+    let (key, m) = choose_ready(opts)?;
     let det = detected(opts, &key, &m)?;
     let mut report = Report::new();
     header(&mut report, &key, &det);
@@ -485,7 +553,9 @@ fn all(opts: &Opts) -> Result<usize, String> {
     if let Some(b) = &interactive_for {
         report.note(format!("Replug and sleep tests on: {b}"));
     }
-    test_sets(&mut report, &key, &det, opts, &baseline, &candidates, interactive_for.as_deref());
+    if !test_sets(&mut report, &key, &det, opts, &baseline, &candidates, interactive_for.as_deref()) {
+        return finish_report(&report, opts);
+    }
 
     // leave the adapter with the release firmware, then let every CAN Bench test build look at it
     finish_flash(&key, &det, Some(&baseline), opts);
