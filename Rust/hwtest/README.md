@@ -4,20 +4,44 @@ Tests a CANable 2.5 adapter and firmware builds with **one adapter and no CAN bu
 adapter's internal loopback, so every frame is sent and received by the adapter itself. It uses the same
 protocol code as CAN Bench (the `canable25` crate), and writes a report you can read or send on.
 
-## Download
+## Test everything with one line
 
-GitHub → this repository → **Actions** → **Build** → the newest green run of branch `claude/hwtest`
-→ **Artifacts**: `canable-hwtest-Windows`, `canable-hwtest-Linux` or `canable-hwtest-macOS`.
-Unzip; on Linux and macOS make it executable: `chmod +x canable-hwtest`.
+Connect **one** adapter (no CAN bus needed) and close CAN Bench. Then:
 
-Firmware to test: the same page of the branch you want to test (e.g. `claude/tinyusb`) has the artifact
-`firmware-26.12.01` — download the zip, no need to unpack it.
+**Linux (CachyOS)** — in a terminal:
 
-**Before you start:** connect one adapter, close CAN Bench. Linux: install CAN Bench's udev rule
-(the Arch package does) or run the tool with `sudo`. Windows: the STM32 bootloader needs the WinUSB
-driver once (Zadig → "STM32 BOOTLOADER" → WinUSB) — if CAN Bench can flash your adapter, it is there.
+```sh
+curl -fsSLo canable-hwtest https://github.com/clawntl/CANable-2.5-firmware-Slcan-and-Candlelight/releases/download/test-claude-hwtest/canable-hwtest-linux && chmod +x canable-hwtest && ./canable-hwtest all --interactive
+```
 
-## The main test: old firmware against new
+**Windows** — in PowerShell:
+
+```powershell
+irm https://github.com/clawntl/CANable-2.5-firmware-Slcan-and-Candlelight/releases/download/test-claude-hwtest/canable-hwtest-windows.exe -OutFile canable-hwtest.exe; .\canable-hwtest.exe all --interactive
+```
+
+`all` downloads by itself: the latest firmware release, the firmware of every branch build (CI publishes
+each branch as a pre-release `test-<branch>`; identical builds are tested once) and every CAN Bench branch
+build. It flashes and tests the release and each branch, for Candlelight and Slcan, and finally lets each
+CAN Bench build take screenshots with the adapter. It ends with the release firmware on the adapter.
+With `--interactive` it asks you to unplug/replug the adapter and to sleep the computer — on the branch
+that changes USB (`claude/tinyusb`). On Linux it also tests SocketCAN when `can-utils` is installed
+(`sudo pacman -S can-utils`; it asks for your sudo password for `ip link`).
+
+Result: `hwtest-<number>/report.md` — comparison tables first, ⚠ marks anything that changed or got
+slower, screenshots next to it. Leave out `--interactive` for a run without questions.
+
+**Once per computer:**
+- Linux: CAN Bench's udev rule (installed by the CAN Bench Arch package) gives you access to the adapter
+  and the bootloader; for the Slcan serial port add yourself to `uucp`: `sudo usermod -aG uucp $USER`,
+  then log out and in. If the Slcan tests say the port is busy: `sudo systemctl stop ModemManager`.
+- Windows: the STM32 bootloader needs the WinUSB driver (if CAN Bench has flashed this adapter, it has
+  it). Otherwise the tool stops at "did not appear in DFU mode": Zadig → Options → List All Devices →
+  "STM32 BOOTLOADER" → WinUSB → Install, then run the line again.
+
+`canable-hwtest builds` lists the branch builds `all` will use.
+
+## One firmware build against the release
 
 ```sh
 canable-hwtest compare --candidate firmware-26.12.01.zip
@@ -80,11 +104,9 @@ starts in DFU mode) and run `canable-hwtest flash release`.
 
 ## Testing the open branches
 
-| Branch | Run |
-|---|---|
-| Firmware `claude/tinyusb` (new USB stack) | `compare --candidate <its firmware zip> --interactive` (+ `--socketcan` on Linux). Do it on one STM32G4 board (e.g. WeAct v2) and one STM32G0 board (WeAct v1 or U2C) if you have both, and on Windows once for the driver installation. |
-| Firmware PR #4 (`claude/dazzling-pascal-wuovou`) | `compare --candidate <its firmware zip>` — the USB manufacturer check must pass. |
-| CAN Bench PR #4 and `claude/protocol-crate` | `compare … --can-bench <that CAN Bench build>` and look at the screenshots; then the manual checks below. |
+`all` covers every open branch. Run it on one STM32G4 board (e.g. WeAct v2) and, if you have one, an
+STM32G0 board (WeAct v1, U2C); on Windows at least once (automatic driver installation). For a single
+build use `compare --candidate <files>` (a folder, `.zip` or `.dfu`, or `tag:test-<branch>`).
 
 ### Still by hand (CAN Bench)
 

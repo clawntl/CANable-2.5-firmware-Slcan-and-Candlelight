@@ -43,10 +43,18 @@ impl FwSet {
     pub fn load(spec: &str) -> Result<FwSet, String> {
         let mut raw: Vec<(String, Vec<u8>)> = Vec::new();
         let source;
-        if spec == "release" {
-            let rel: serde_json::Value = get_json(&format!("https://api.github.com/repos/{REPO}/releases/latest"))?;
+        if spec == "release" || spec.starts_with("tag:") {
+            let url = match spec.strip_prefix("tag:") {
+                Some(t) => format!("https://api.github.com/repos/{REPO}/releases/tags/{t}"),
+                None => format!("https://api.github.com/repos/{REPO}/releases/latest"),
+            };
+            let rel: serde_json::Value = get_json(&url)?;
             let tag = rel["tag_name"].as_str().unwrap_or("?").to_string();
-            source = format!("release {tag}");
+            source = if rel["prerelease"].as_bool().unwrap_or(false) {
+                format!("test build {}", rel["name"].as_str().unwrap_or(&tag).trim_start_matches("Test build: "))
+            } else {
+                format!("release {tag}")
+            };
             println!("Downloading the firmware of {source} …");
             for a in rel["assets"].as_array().cloned().unwrap_or_default() {
                 let name = a["name"].as_str().unwrap_or("").to_string();
@@ -99,6 +107,80 @@ impl FwSet {
         let want = fwmatch::Detected { kind: kind.into(), board: d.board.clone(), mcu: d.mcu.clone() };
         self.files.iter().find(|f| f.kind == kind && fwmatch::matches(&want, &f.kind, &f.board, &f.mcu))
     }
+}
+
+/// A branch build published by CI as a pre-release "test-<branch>".
+pub struct TestBuild {
+    pub tag: String,
+    pub branch: String,
+    /// (file name, download URL)
+    pub assets: Vec<(String, String)>,
+}
+
+/// The test builds of a repository ("owner/name"), newest first.
+pub fn test_builds(repo: &str) -> Result<Vec<TestBuild>, String> {
+    let list = get_json(&format!("https://api.github.com/repos/{repo}/releases?per_page=100"))?;
+    let mut out = Vec::new();
+    for r in list.as_array().cloned().unwrap_or_default() {
+        let tag = r["tag_name"].as_str().unwrap_or("").to_string();
+        if !r["prerelease"].as_bool().unwrap_or(false) || !tag.starts_with("test-") {
+            continue;
+        }
+        let branch = r["name"].as_str().unwrap_or(&tag).trim_start_matches("Test build: ").to_string();
+        let assets = r["assets"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|a| Some((a["name"].as_str()?.to_string(), a["browser_download_url"].as_str()?.to_string())))
+            .collect();
+        out.push(TestBuild { tag, branch, assets });
+    }
+    Ok(out)
+}
+
+/// Downloads a CAN Bench test build for this computer and unpacks it into `dir`.
+/// Returns the path of the program.
+pub fn fetch_can_bench(b: &TestBuild, dir: &Path) -> Result<std::path::PathBuf, String> {
+    let suffix = match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("linux", _) => "-linux-x64.tar.gz",
+        ("windows", _) => "-windows-x64.zip",
+        ("macos", "aarch64") => "-macos-arm64.zip",
+        ("macos", _) => "-macos-x64.zip",
+        (os, _) => return Err(format!("no CAN Bench build for {os}")),
+    };
+    let (name, url) = b.assets.iter().find(|(n, _)| n.ends_with(suffix)).ok_or_else(|| format!("{} has no {suffix}", b.tag))?;
+    println!("Downloading CAN Bench {} ({name}) …", b.branch);
+    let bytes = get_bytes(url)?;
+    let _ = std::fs::remove_dir_all(dir);
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    if name.ends_with(".tar.gz") {
+        tar::Archive::new(flate2::read::GzDecoder::new(&bytes[..])).unpack(dir).map_err(|e| format!("{name}: {e}"))?;
+    } else {
+        zip::ZipArchive::new(std::io::Cursor::new(bytes)).and_then(|mut z| z.extract(dir)).map_err(|e| format!("{name}: {e}"))?;
+    }
+    let exe = if cfg!(windows) { "can-bench.exe" } else { "can-bench" };
+    let found = find_file(dir, exe).ok_or_else(|| format!("{exe} not found in {name}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&found, std::fs::Permissions::from_mode(0o755));
+    }
+    Ok(found)
+}
+
+fn find_file(dir: &Path, name: &str) -> Option<std::path::PathBuf> {
+    for e in std::fs::read_dir(dir).ok()?.flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            if let Some(f) = find_file(&p, name) {
+                return Some(f);
+            }
+        } else if e.file_name() == name {
+            return Some(p);
+        }
+    }
+    None
 }
 
 impl FwFile {

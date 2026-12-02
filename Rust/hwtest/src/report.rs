@@ -41,12 +41,16 @@ pub struct Run {
     pub label: String,
     pub firmware: String,
     pub checks: Vec<Check>,
+    /// "Candlelight" / "Slcan" for test runs that are compared
+    pub kind: String,
+    /// the reference run of its kind (the release firmware)
+    pub baseline: bool,
 }
 
 impl Run {
     pub fn new(label: &str, firmware: &str) -> Self {
         println!("\n=== {label}: {firmware} ===");
-        Run { label: label.into(), firmware: firmware.into(), checks: Vec::new() }
+        Run { label: label.into(), firmware: firmware.into(), checks: Vec::new(), kind: String::new(), baseline: false }
     }
 
     pub fn add(&mut self, name: &str, status: Status, detail: impl Into<String>) {
@@ -107,9 +111,8 @@ impl Report {
     /// Pairs of runs to compare: the same test on the baseline and the candidate firmware.
     fn pairs(&self) -> Vec<(&Run, &Run)> {
         let mut v = Vec::new();
-        for b in self.runs.iter().filter(|r| r.label.starts_with("baseline")) {
-            let kind = b.label.trim_start_matches("baseline");
-            if let Some(c) = self.runs.iter().find(|r| r.label == format!("candidate{kind}")) {
+        for b in self.runs.iter().filter(|r| r.baseline && !r.kind.is_empty()) {
+            for c in self.runs.iter().filter(|r| !r.baseline && r.kind == b.kind) {
                 v.push((b, c));
             }
         }
@@ -196,10 +199,13 @@ mod tests {
     fn comparison_table() {
         let mut r = Report::new();
         let mut b = Run::new("baseline Candlelight", "old.dfu");
+        b.kind = "Candlelight".into();
+        b.baseline = true;
         b.add("Identify", Status::Pass, "");
         b.metric("Throughput", Status::Pass, 8000.0, "frames/s", false, "");
         b.add("USB: Product", Status::Info, "Candlelight 2.5 - X");
         let mut c = Run::new("candidate Candlelight", "new.dfu");
+        c.kind = "Candlelight".into();
         c.add("Identify", Status::Fail, "timeout");
         c.metric("Throughput", Status::Pass, 6000.0, "frames/s", false, "");
         c.add("USB: Product", Status::Info, "Candlelight 2.5 - Y");

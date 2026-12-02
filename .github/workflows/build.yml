@@ -132,9 +132,12 @@ jobs:
           cargo test --release
           cargo build --release
           mkdir -p dist
-          cp target/release/canable-hwtest* dist/ 2>/dev/null || true
-          rm -f dist/*.d dist/*.pdb
-          cp README.md dist/
+          os=$(echo "${{ runner.os }}" | tr 'A-Z' 'a-z')
+          if [ -f target/release/canable-hwtest.exe ]; then
+            cp target/release/canable-hwtest.exe "dist/canable-hwtest-$os.exe"
+          else
+            cp target/release/canable-hwtest "dist/canable-hwtest-$os"
+          fi
           ls -l dist
       - uses: actions/upload-artifact@v4
         with:
@@ -146,7 +149,7 @@ jobs:
   # every push, so testers (and canable-hwtest) can download them without signing in. A pre-release is
   # never "latest": CAN Bench never downloads it as the firmware to flash.
   test-build:
-    needs: [build]
+    needs: [build, rust]
     if: github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name != 'main'
     runs-on: ubuntu-latest
     concurrency:

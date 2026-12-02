@@ -26,9 +26,18 @@ Connect ONE adapter (no CAN bus needed: the tests use internal loopback), close 
   canable-hwtest test [options]
       Test the firmware that is on the adapter now.
 
+  canable-hwtest all [--interactive]
+      Test everything: the latest release, then the firmware of every branch build on GitHub (test
+      pre-releases), for Candlelight and Slcan, and screenshots of every CAN Bench branch build with
+      the adapter. With --interactive the branch that changes USB also gets the replug and sleep tests.
+      Linux: the SocketCAN test runs too when can-utils is installed. Ends with the release firmware.
+
   canable-hwtest compare --candidate <FILES> [--baseline <FILES>] [options]
       Flash the baseline firmware, test it, flash the candidate, test it – for Candlelight and Slcan –
       and write a side-by-side report. The adapter ends with the candidate Candlelight firmware.
+
+  canable-hwtest builds
+      List the branch test builds on GitHub that `all` tests.
 
   canable-hwtest flash <FILES> [--kind candlelight|slcan]
       Flash the matching file for this adapter and start it.
@@ -40,6 +49,7 @@ Options:
   --kinds both|candlelight|slcan   firmware types to test (default: both)
   --finish candidate|baseline|none which firmware to leave on the adapter after compare (default: candidate)
   --interactive                    also ask you to unplug/replug the adapter and to sleep the computer
+  --interactive-on <BRANCH>        all: which branch gets those tests (default: the one with usb in its name)
   --socketcan                      Linux: also test through the kernel driver (needs can-utils and sudo)
   --can-bench <PATH>               take screenshots of CAN Bench with this adapter at the end
   --seconds <N>                    duration of each throughput run (default 5)
@@ -65,6 +75,7 @@ pub struct Opts {
     candidate: Option<String>,
     files: Option<String>,
     kind: Option<String>,
+    interactive_on: Option<String>,
 }
 
 fn parse_args(args: &[String]) -> Result<Opts, String> {
@@ -85,6 +96,7 @@ fn parse_args(args: &[String]) -> Result<Opts, String> {
         candidate: None,
         files: None,
         kind: None,
+        interactive_on: None,
     };
     let mut i = 0;
     let val = |i: &mut usize| -> Result<String, String> {
@@ -107,6 +119,7 @@ fn parse_args(args: &[String]) -> Result<Opts, String> {
             }
             "--kind" => o.kind = Some(val(&mut i)?),
             "--finish" => o.finish = val(&mut i)?,
+            "--interactive-on" => o.interactive_on = Some(val(&mut i)?),
             "--can-bench" => o.can_bench = Some(PathBuf::from(val(&mut i)?)),
             "--serial" => o.serial = Some(val(&mut i)?.to_uppercase()),
             "--board" => o.board = Some(val(&mut i)?),
@@ -114,6 +127,7 @@ fn parse_args(args: &[String]) -> Result<Opts, String> {
             "--report" => o.report = PathBuf::from(val(&mut i)?),
             "--baseline" => o.baseline = val(&mut i)?,
             "--candidate" => o.candidate = Some(val(&mut i)?),
+            "--fetch-can-bench" => o.files = Some("--fetch-can-bench".into()),
             a if a.starts_with("--") => return Err(format!("unknown option {a}")),
             a => o.files = Some(a.to_string()),
         }
@@ -125,17 +139,22 @@ fn parse_args(args: &[String]) -> Result<Opts, String> {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let cmd = args.first().map(String::as_str).unwrap_or("help");
-    let opts = match parse_args(args.get(1..).unwrap_or(&[])) {
+    let mut opts = match parse_args(args.get(1..).unwrap_or(&[])) {
         Ok(o) => o,
         Err(e) => {
             eprintln!("{e}\n\n{HELP}");
             std::process::exit(2);
         }
     };
+    if cmd == "all" && cfg!(target_os = "linux") {
+        opts.socketcan = true; // skipped by itself when can-utils is not installed
+    }
     let r = match cmd {
         "list" => list(),
         "test" => test(&opts),
         "compare" => compare(&opts),
+        "all" => all(&opts),
+        "builds" => builds(opts.files.as_deref() == Some("--fetch-can-bench")),
         "flash" => flash_cmd(&opts),
         _ => {
             print!("{HELP}");
@@ -149,6 +168,29 @@ fn main() {
             std::process::exit(2);
         }
     }
+}
+
+/// The test builds on GitHub that `all` would use.
+fn builds(fetch: bool) -> Result<usize, String> {
+    for repo in [files::REPO, "clawntl/can-bench"] {
+        println!("{repo}:");
+        let list = files::test_builds(repo)?;
+        if list.is_empty() {
+            println!("  (no test builds)");
+        }
+        for b in list {
+            let names: Vec<&str> = b.assets.iter().map(|(n, _)| n.as_str()).collect();
+            println!("  {} ({}): {} files", b.branch, b.tag, names.len());
+            if fetch && repo != files::REPO {
+                let dir = std::env::temp_dir().join(format!("hwtest-{}", b.tag));
+                match files::fetch_can_bench(&b, &dir) {
+                    Ok(p) => println!("    CAN Bench unpacked: {}", p.display()),
+                    Err(e) => println!("    {e}"),
+                }
+            }
+        }
+    }
+    Ok(0)
 }
 
 fn list() -> Result<usize, String> {
@@ -297,42 +339,133 @@ fn compare(opts: &Opts) -> Result<usize, String> {
     let baseline = files::FwSet::load(&opts.baseline)?;
     let candidate = files::FwSet::load(&cand_spec)?;
     let mut report = Report::new();
-    report.note(format!("Adapter {key}: board {}, processor {}", det.board, det.mcu));
+    header(&mut report, &key, &det);
     report.note(format!("Baseline: {}", baseline.source));
     report.note(format!("Candidate: {}", candidate.source));
-    report.note(format!("Operating system: {} {}", std::env::consts::OS, std::env::consts::ARCH));
+    let cands = vec![("candidate".to_string(), candidate)];
+    test_sets(&mut report, &key, &det, opts, &baseline, &cands, if opts.interactive { Some("candidate") } else { None });
 
-    for (label, set) in [("baseline", &baseline), ("candidate", &candidate)] {
+    let end = match opts.finish.as_str() {
+        "baseline" => Some(&baseline),
+        "none" => None,
+        _ => Some(&cands[0].1),
+    };
+    finish_flash(&key, &det, end, opts);
+    if let Some(cb) = &opts.can_bench {
+        screenshots(&mut report, cb, "", opts);
+    }
+    finish_report(&report, opts)
+}
+
+fn header(report: &mut Report, key: &str, det: &fwmatch::Detected) {
+    report.note(format!("Adapter {key}: board {}, processor {}", det.board, det.mcu));
+    report.note(format!("Operating system: {} {}", std::env::consts::OS, std::env::consts::ARCH));
+}
+
+/// Flashes and tests the baseline, then every candidate, for each firmware type.
+fn test_sets(
+    report: &mut Report,
+    key: &str,
+    det: &fwmatch::Detected,
+    opts: &Opts,
+    baseline: &files::FwSet,
+    candidates: &[(String, files::FwSet)],
+    interactive_for: Option<&str>,
+) {
+    let all: Vec<(&str, &files::FwSet, bool)> =
+        std::iter::once(("baseline", baseline, true)).chain(candidates.iter().map(|(l, s)| (l.as_str(), s, false))).collect();
+    for (label, set, is_base) in all {
         for kind in &opts.kinds {
-            let Some(file) = set.pick(kind, &det) else {
+            let Some(file) = set.pick(kind, det) else {
                 report.note(format!("{label}: no {kind} file for {} / {}", det.board, det.mcu));
                 continue;
             };
             let mut run = Run::new(&format!("{label} {kind}"), &format!("{} ({})", file.name, set.source));
-            if flash_step(&mut run, &key, file, opts) {
-                run_suite(&mut run, &key, kind, opts);
-                if opts.interactive && label == "candidate" {
-                    interactive(&mut run, &key, kind);
+            run.kind = kind.to_string();
+            run.baseline = is_base;
+            if flash_step(&mut run, key, file, opts) {
+                run_suite(&mut run, key, kind, opts);
+                if interactive_for == Some(label) {
+                    interactive(&mut run, key, kind);
                 }
             }
             report.runs.push(run);
             let _ = report.save(&opts.report, "CANable hardware test (in progress)");
         }
     }
+}
 
-    let end = match opts.finish.as_str() {
-        "baseline" => Some(&baseline),
-        "none" => None,
-        _ => Some(&candidate),
+/// Leaves the adapter with the Candlelight firmware of `set`.
+fn finish_flash(key: &str, det: &fwmatch::Detected, set: Option<&files::FwSet>, opts: &Opts) {
+    if let Some(file) = set.and_then(|s| s.pick("Candlelight", det)) {
+        let mut run = Run::new("finish", &file.name);
+        flash_step(&mut run, key, file, opts);
+    }
+}
+
+/// Everything: the release against every firmware test build (CI pre-releases "test-<branch>"),
+/// then screenshots of every CAN Bench test build with the adapter.
+fn all(opts: &Opts) -> Result<usize, String> {
+    let (key, m) = choose(opts)?;
+    let det = detected(opts, &m)?;
+    let mut report = Report::new();
+    header(&mut report, &key, &det);
+    let baseline = files::FwSet::load("release")?;
+    report.note(format!("Baseline: {}", baseline.source));
+
+    // the firmware of every branch; builds identical to the release or to another branch are tested once
+    let fingerprint = |set: &files::FwSet| -> Vec<u8> {
+        ["Candlelight", "Slcan"].iter().filter_map(|k| set.pick(k, &det)).flat_map(|f| f.bytes.clone()).collect()
     };
-    if let Some(set) = end {
-        if let Some(file) = set.pick("Candlelight", &det) {
-            let mut run = Run::new("finish", &file.name);
-            flash_step(&mut run, &key, file, opts);
+    let base_fp = fingerprint(&baseline);
+    let mut candidates: Vec<(String, files::FwSet)> = Vec::new();
+    let mut seen: Vec<(Vec<u8>, String)> = Vec::new();
+    for b in files::test_builds(files::REPO)? {
+        match files::FwSet::load(&format!("tag:{}", b.tag)) {
+            Ok(set) => {
+                let fp = fingerprint(&set);
+                if fp.is_empty() {
+                    report.note(format!("{}: no firmware for this board", b.branch));
+                } else if fp == base_fp {
+                    report.note(format!("{}: same firmware as the release – not tested again", b.branch));
+                } else if let Some((_, other)) = seen.iter().find(|(f, _)| *f == fp) {
+                    report.note(format!("{}: same firmware as {other} – not tested again", b.branch));
+                } else {
+                    report.note(format!("Candidate: {} ({})", b.branch, set.source));
+                    seen.push((fp, b.branch.clone()));
+                    candidates.push((b.branch.clone(), set));
+                }
+            }
+            Err(e) => report.note(format!("{}: {e}", b.branch)),
         }
     }
-    if let Some(cb) = &opts.can_bench {
-        screenshots(&mut report, cb, opts);
+    // the replug and sleep tests: on the branch that changes USB (or the one chosen), they are slow
+    let interactive_for = if opts.interactive {
+        opts.interactive_on
+            .clone()
+            .or_else(|| candidates.iter().map(|(l, _)| l.clone()).find(|l| l.to_lowercase().contains("usb")))
+            .or_else(|| candidates.last().map(|(l, _)| l.clone()))
+    } else {
+        None
+    };
+    if let Some(b) = &interactive_for {
+        report.note(format!("Replug and sleep tests on: {b}"));
+    }
+    test_sets(&mut report, &key, &det, opts, &baseline, &candidates, interactive_for.as_deref());
+
+    // leave the adapter with the release firmware, then let every CAN Bench test build look at it
+    finish_flash(&key, &det, Some(&baseline), opts);
+    match files::test_builds("clawntl/can-bench") {
+        Ok(builds) => {
+            for b in builds {
+                let dir = opts.report.join("can-bench").join(b.tag.trim_start_matches("test-"));
+                match files::fetch_can_bench(&b, &dir) {
+                    Ok(exe) => screenshots(&mut report, &exe, &format!("{}-", b.tag.trim_start_matches("test-")), opts),
+                    Err(e) => report.note(format!("CAN Bench {}: {e}", b.branch)),
+                }
+            }
+        }
+        Err(e) => report.note(format!("CAN Bench test builds: {e}")),
     }
     finish_report(&report, opts)
 }
@@ -390,14 +523,15 @@ fn quick_check(run: &mut Run, key: &str, kind: &str, when: &str) {
 }
 
 /// CAN Bench with the adapter: firmware page (auto-selected file, photo), terminal (opened), updates.
-fn screenshots(report: &mut Report, cb: &std::path::Path, opts: &Opts) {
+fn screenshots(report: &mut Report, cb: &std::path::Path, prefix: &str, opts: &Opts) {
     let _ = std::fs::create_dir_all(&opts.report);
     for (name, args) in [
         ("canbench-firmware.png", vec!["--firmware"]),
         ("canbench-terminal.png", vec!["--open"]),
         ("canbench-updates.png", vec!["--updates"]),
     ] {
-        let out = opts.report.join(name);
+        let name = format!("{prefix}{name}");
+        let out = opts.report.join(&name);
         let mut c = std::process::Command::new(cb);
         c.args(&args).args(["--shot-delay", "6000", "--screenshot"]).arg(&out);
         match c.status() {
