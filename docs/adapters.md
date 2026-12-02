@@ -12,30 +12,30 @@ hardware.
 
 ## Which file for which adapter
 
-| Adapter | Board in file name | Processor | Quartz | CAN clock | Channels | Transceiver | Isolated | Max. data rate | BOOT0 |
-|---|---|---|---|---|---|---|---|---|---|
-| [WeAct Studio USB2CANFD v2](images/adapters/weactstudiov2.jpg) | `WeActStudioV2` | STM32G431 | 16 MHz | 160 MHz | 1 | CA-IS2062 | yes | 5 Mbit/s | fine |
-| [WeAct Studio USB2CANFD v1](images/adapters/weactstudiov1.jpg) | `WeActStudioV1` | STM32G0B1 | 16 MHz | 60 MHz | 1 | SIT1044 | yes | 5 Mbit/s | fine ¹ |
-| [MKS Makerbase](images/adapters/mks-makerbase.jpg) ([board](images/adapters/board-mks-makerbase.jpg)) | `Multiboard` | STM32G431 | none | 160 MHz | 1 | ADM3050 | yes | 10 Mbit/s | bad |
-| MKS Makerbase V2.5 | `MakerbaseV25` | STM32G431 | 8 MHz | 160 MHz | 1 | ADM3050 | yes | 10 Mbit/s | fine |
-| [Jhoinrch RH02 Plus](images/adapters/jhoinrch-rh02-plus.jpg) | `Jhoinrch` ² | STM32G431 | 25 MHz | 160 MHz | 1 | SIT1051 | no | 5 Mbit/s | fine |
-| [Jhoinrch RH02 Elite](images/adapters/jhoinrch-rh02-elite.jpg) | `Jhoinrch` ² | STM32G431 | 25 MHz | 160 MHz | 1 | ADM3050 | yes | 10 Mbit/s | fine |
-| [DSD Tech SH-C31A / SH-C31B](images/adapters/dsd-tech-31a.jpg) | `Multiboard` | STM32G431 | none | 160 MHz | 1 | TJA1051 | no | 5 Mbit/s | bad |
-| [DSD Tech SH-C31G](images/adapters/dsd-tech-31g.jpg) | `Multiboard` | STM32G431 | none | 160 MHz | 1 | TJA1051 | yes | 5 Mbit/s | unusable without fix |
-| DSD Tech SH-C32A | `DsdTechC32A` | STM32G431 | 25 MHz | 160 MHz | 1 | TJA1051 | — | 5 Mbit/s | fine |
-| [Walfront](images/adapters/walfront.jpg) (G431) | `Multiboard` | STM32G431 | none | 160 MHz | 1 | TJA1051 | no | 5 Mbit/s | bad |
-| [Walfront](images/adapters/walfront.jpg) (G473) | `Multiboard` | STM32G473 | none | 160 MHz | 1 | TJA1051 | no | 5 Mbit/s | bad |
-| [Openlight Labs CANable 2.0](images/adapters/openlightlabs.jpg) | `OpenlightLabs` | STM32G431 | none | 160 MHz | 1 | TJA1051 | no | 5 Mbit/s | bad |
-| [Oleksii CAN-Module Solo](images/adapters/oleksii-solo.jpg) | `OleksiiSolo` | STM32G431 | 8 MHz | 160 MHz | 1 | TJA1044 | yes | 5 Mbit/s | unusable without fix |
-| [Oleksii CAN-Module Dual](images/adapters/oleksii-dual.jpg) | `OleksiiDual` | STM32G473 | 8 MHz | 160 MHz | **2** | TJA1044 | yes | 5 Mbit/s | unusable without fix |
-| [BigTreeTech U2C v2](images/adapters/bigtreetech-u2c.jpg) | `BigTreeTechU2C` | STM32G0B1 | 8 MHz | 60 MHz | 1 | TJA1050 | no | 1 Mbit/s, no CAN FD | fine |
+| Photo | Adapter | Board in file name | Processor | Quartz | CAN clock | Channels | Transceiver | Isolated | Max. data rate | BOOT0 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| <img src="images/adapters/weactstudiov2.png" width="120" alt="WeAct Studio USB2CANFD v2"> | [WeAct Studio USB2CANFD v2](images/adapters/weactstudiov2.jpg) | `WeActStudioV2` | STM32G431 | 16 MHz | 160 MHz | 1 | CA-IS2062 | yes | 5 Mbit/s | fine |
+| <img src="images/adapters/weactstudiov1.png" width="120" alt="WeAct Studio USB2CANFD v1"> | [WeAct Studio USB2CANFD v1](images/adapters/weactstudiov1.jpg) | `WeActStudioV1` | STM32G0B1 | 16 MHz | 60 MHz | 1 | SIT1044 | yes | 5 Mbit/s | fine ¹ |
+| <img src="images/adapters/mks-makerbase.png" width="120" alt="MKS Makerbase"> | [MKS Makerbase](images/adapters/mks-makerbase.jpg) ([board](images/adapters/board-mks-makerbase.jpg)) | `Multiboard` | STM32G431 | none | 160 MHz | 1 | ADM3050 | yes | 10 Mbit/s | bad |
+| <img src="images/adapters/unknown.png" width="120" alt="no photo yet"> | MKS Makerbase V2.5 | `MakerbaseV25` | STM32G431 | 8 MHz | 160 MHz | 1 | ADM3050 | yes | 10 Mbit/s | fine |
+| <img src="images/adapters/jhoinrch-rh02-plus.png" width="120" alt="Jhoinrch RH02 Plus"> | [Jhoinrch RH02 Plus](images/adapters/jhoinrch-rh02-plus.jpg) | `Jhoinrch` ² | STM32G431 | 25 MHz | 160 MHz | 1 | SIT1051 | no | 5 Mbit/s | fine |
+| <img src="images/adapters/jhoinrch-rh02-elite.png" width="120" alt="Jhoinrch RH02 Elite"> | [Jhoinrch RH02 Elite](images/adapters/jhoinrch-rh02-elite.jpg) | `Jhoinrch` ² | STM32G431 | 25 MHz | 160 MHz | 1 | ADM3050 | yes | 10 Mbit/s | fine |
+| <img src="images/adapters/dsd-tech-31a.png" width="120" alt="DSD Tech SH-C31A / SH-C31B"> | [DSD Tech SH-C31A / SH-C31B](images/adapters/dsd-tech-31a.jpg) | `Multiboard` | STM32G431 | none | 160 MHz | 1 | TJA1051 | no | 5 Mbit/s | bad |
+| <img src="images/adapters/dsd-tech-31g.png" width="120" alt="DSD Tech SH-C31G"> | [DSD Tech SH-C31G](images/adapters/dsd-tech-31g.jpg) | `Multiboard` | STM32G431 | none | 160 MHz | 1 | TJA1051 | yes | 5 Mbit/s | unusable without fix |
+| <img src="images/adapters/unknown.png" width="120" alt="no photo yet"> | DSD Tech SH-C32A | `DsdTechC32A` | STM32G431 | 25 MHz | 160 MHz | 1 | TJA1051 | — | 5 Mbit/s | fine |
+| <img src="images/adapters/walfront.png" width="120" alt="Walfront"> | [Walfront](images/adapters/walfront.jpg) (G431) | `Multiboard` | STM32G431 | none | 160 MHz | 1 | TJA1051 | no | 5 Mbit/s | bad |
+| <img src="images/adapters/walfront.png" width="120" alt="Walfront"> | [Walfront](images/adapters/walfront.jpg) (G473) | `Multiboard` | STM32G473 | none | 160 MHz | 1 | TJA1051 | no | 5 Mbit/s | bad |
+| <img src="images/adapters/openlightlabs.png" width="120" alt="Openlight Labs CANable 2.0"> | [Openlight Labs CANable 2.0](images/adapters/openlightlabs.jpg) | `OpenlightLabs` | STM32G431 | none | 160 MHz | 1 | TJA1051 | no | 5 Mbit/s | bad |
+| <img src="images/adapters/oleksii-solo.png" width="120" alt="Oleksii CAN-Module Solo"> | [Oleksii CAN-Module Solo](images/adapters/oleksii-solo.jpg) | `OleksiiSolo` | STM32G431 | 8 MHz | 160 MHz | 1 | TJA1044 | yes | 5 Mbit/s | unusable without fix |
+| <img src="images/adapters/oleksii-dual.png" width="120" alt="Oleksii CAN-Module Dual"> | [Oleksii CAN-Module Dual](images/adapters/oleksii-dual.jpg) | `OleksiiDual` | STM32G473 | 8 MHz | 160 MHz | **2** | TJA1044 | yes | 5 Mbit/s | unusable without fix |
+| <img src="images/adapters/bigtreetech-u2c.png" width="120" alt="BigTreeTech U2C v2"> | [BigTreeTech U2C v2](images/adapters/bigtreetech-u2c.jpg) | `BigTreeTechU2C` | STM32G0B1 | 8 MHz | 60 MHz | 1 | TJA1050 | no | 1 Mbit/s, no CAN FD | fine |
 
 ¹ Only after the vendor's locked bootloader has been removed, see below.
 
 ² Jhoinrch adapters made before 2026 have no quartz: use `Multiboard`.
 
 **Not in the table?** Many adapters are the same board sold under different names. Compare the
-photos and schematics in [images/adapters](images/adapters/); boards without a quartz that use the
+photos (click an adapter's name for the full-size photo) and the schematics in [images/adapters](images/adapters/); boards without a quartz that use the
 STM32G431 usually work with `Multiboard`. If the LEDs stay dark or CAN does not work, flash another
 file: a wrong file cannot damage the adapter.
 
