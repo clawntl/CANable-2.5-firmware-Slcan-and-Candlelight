@@ -150,7 +150,8 @@ jobs:
   # never "latest": CAN Bench never downloads it as the firmware to flash.
   test-build:
     needs: [build, rust]
-    if: github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name != 'main'
+    # publish even if one system's tool build failed (e.g. no macOS runner): the others are still useful
+    if: always() && needs.build.result == 'success' && github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name != 'main'
     runs-on: ubuntu-latest
     concurrency:
       group: test-build-${{ github.ref }}
