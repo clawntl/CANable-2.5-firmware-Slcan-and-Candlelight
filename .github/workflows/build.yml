@@ -114,9 +114,7 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: |
-            Rust
-            Rust/hwtest
+          workspaces: Rust
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Linux build dependencies
         if: runner.os == 'Linux'
@@ -124,7 +122,26 @@ jobs:
       - name: Test
         working-directory: Rust
         run: cargo test --release
-      # canable-hwtest: the hardware test tool (Rust/hwtest), offered as a download of every run
+
+  # canable-hwtest, the hardware test tool (Rust/hwtest): built for Linux and Windows and offered with the
+  # test build. Its own job, so that a slow macOS runner of the crate tests cannot hold up the download.
+  hwtest:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: Rust/hwtest
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q libudev-dev pkg-config
       - name: Hardware test tool
         working-directory: Rust/hwtest
         shell: bash
@@ -148,9 +165,10 @@ jobs:
   # Builds of branches other than main are published as a pre-release "test-<branch>", replaced on
   # every push, so testers (and canable-hwtest) can download them without signing in. A pre-release is
   # never "latest": CAN Bench never downloads it as the firmware to flash.
+
   test-build:
-    needs: [build, rust]
-    # publish even if one system's tool build failed (e.g. no macOS runner): the others are still useful
+    needs: [build, hwtest]
+    # publish even if one system's tool build failed: the others are still useful
     if: always() && needs.build.result == 'success' && github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name != 'main'
     runs-on: ubuntu-latest
     concurrency:
