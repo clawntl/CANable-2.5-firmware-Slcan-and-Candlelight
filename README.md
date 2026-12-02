@@ -59,6 +59,12 @@ Quartz, transceiver, isolation, speed limits and per-adapter notes: [Adapters](d
 | [Troubleshooting](docs/troubleshooting.md) | Adapter not found, drivers, flashing, bus errors |
 | [Firmware development](docs/firmware-development.md) | Build, code structure, new boards, releases |
 
+## Rust crate
+
+[Rust/](Rust/) is the host side of the protocol as a Rust library (`canable25`): Candlelight and Slcan,
+flashing through DFU, and what each board can do. [CAN Bench](https://github.com/clawntl/can-bench) is
+built on it, and it changes together with the firmware. See [Rust/README.md](Rust/README.md).
+
 ## Sample applications
 
 [Samples/](Samples/) has Candlelight host classes and a demo (including a 100 % busload test) in
@@ -82,6 +88,7 @@ Details, Windows and releases: [Firmware development](docs/firmware-development.
 | `Firmware/` | Firmware source: common code, `Candlelight/`, `Slcan/` |
 | `Build/` | Makefiles (one per firmware and board), `build_all.sh`, `bin2dfu.py`, `bump_version.py` |
 | `STM32/` | CMSIS and STM32 HAL drivers |
+| `Rust/` | Host library (Rust crate `canable25`), used by CAN Bench |
 | `TinyUSB/` | USB device stack ([TinyUSB](https://github.com/hathach/tinyusb)) |
 | `Samples/` | Host demo applications |
 | `docs/` | Documentation, adapter photos and schematics, reference datasheets |

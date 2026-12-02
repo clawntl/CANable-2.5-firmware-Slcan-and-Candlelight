@@ -6,6 +6,11 @@ turns that heading into the new version; the section becomes the release notes o
 
 ## Unreleased
 
+- **Rust crate `canable25`** in `Rust/`: the host side of the protocol (Candlelight, Slcan, DFU
+  flashing, board capabilities, matching release files to adapters), moved here from CAN Bench so
+  the firmware and the code that talks to it change together. Tested by CI on Linux, Windows and
+  macOS; a release waits for it.
+
 - **New USB stack: TinyUSB.** Both firmwares now use [TinyUSB](https://github.com/hathach/tinyusb)
   (MIT) instead of code derived from ST's USB library, whose license was not open source. Hosts see the
   same device: the descriptors, endpoints, requests and Windows driver installation are unchanged. The

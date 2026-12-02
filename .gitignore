@@ -1,3 +1,7 @@
 # build output of Build/Make_* and Build/build_all.sh
 Build/STM32*/
 Release/
+
+# Rust crate (Rust/)
+Rust/target/
+Rust/Cargo.lock

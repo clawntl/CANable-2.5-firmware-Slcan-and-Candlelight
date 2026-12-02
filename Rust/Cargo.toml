@@ -1,0 +1,12 @@
+[package]
+name = "canable25"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+description = "Host side of the CANable 2.5 firmware: Candlelight (gs_usb + extensions), Slcan, DFU flashing, board data"
+repository = "https://github.com/clawntl/CANable-2.5-firmware-Slcan-and-Candlelight"
+publish = false
+
+[dependencies]
+nusb = "0.2"
+serialport = "4"

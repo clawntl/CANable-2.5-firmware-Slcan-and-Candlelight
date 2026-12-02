@@ -3,9 +3,9 @@
 Fork of ElmüSoft's CANable 2.5 firmware (github.com/Elmue/CANable-2.5-firmware-Slcan-and-Candlelight):
 two firmwares from one code base, **Slcan** (USB CDC serial, ASCII protocol) and **Candlelight**
 (gs_usb + ElmüSoft extensions, CAN FD), for STM32G431 / G473 / G0B1 boards. This fork is the
-firmware [CAN Bench](https://github.com/clawntl/can-bench) downloads and flashes, so its protocol
-must stay compatible with CAN Bench (`app/src/candle.rs`, `slcan.rs`, `dfu.rs` there); change both
-repos together.
+firmware [CAN Bench](https://github.com/clawntl/can-bench) downloads and flashes. The host side of the
+protocol is the Rust crate `canable25` in `Rust/`, which CAN Bench uses: change the firmware and the
+crate together in one change here, then update CAN Bench to it.
 
 **Licenses** ([LICENSES.md](LICENSES.md)): everything is AGPL-3.0-or-later. Keep the original MIT / BSD
 copyright notices in file headers, `LICENSE-MIT` and `Samples/*/Source/License.txt`; `TinyUSB/` stays
@@ -13,6 +13,9 @@ MIT, `STM32/` Apache/BSD. Never add code under a non-open license (the old ST US
 New files: `SPDX-License-Identifier: AGPL-3.0-or-later`.
 
 ## Build
+
+Host crate: `cd Rust && cargo test` (Linux needs `libudev-dev pkg-config`). CI tests it on Linux,
+Windows and macOS, and a release waits for it.
 
 Linux (what CI runs): `./Build/build_all.sh [OUT_DIR]` — compiles every `Build/Make_*` with
 `arm-none-eabi-gcc` (packages `gcc-arm-none-eabi libnewlib-arm-none-eabi make python3`, optional
@@ -36,6 +39,11 @@ compare speeds only between builds of the same compiler). Say so when a change c
 - `Build/bin2dfu.py` (.bin → DfuSe .dfu: target "Internal Flash", 0x08000000, 0483:DF11),
   `Build/build_all.sh`, `Build/bump_version.py`.
 - `STM32/`: CMSIS and HAL drivers, upstream copies — don't edit.
+- `Rust/`: crate `canable25`, the host side (CAN Bench uses it as a git dependency): `candle.rs`
+  (gs_usb + extended protocol), `slcan.rs`, `dfu.rs` + `dfufile.rs` (DfuSe flashing), `boards.rs`
+  (per-board capabilities, mirrors `settings.h`), `fwmatch.rs` (release file ↔ adapter, board name
+  aliases, serial-number key), `can.rs`, `timing.rs`. Unit tests list every board: update them with
+  `settings.h`.
 - USB: `TinyUSB/` is a TinyUSB release with one local patch (double-buffered bulk OUT in the fsdev driver, no HP interrupt,
   see `TinyUSB/README.md`); don't edit it otherwise (settings in `Firmware/tusb_config.h`).
   `Firmware/usb_device.c` starts it and serves the common strings; `Firmware/Candlelight/usb_class.c`

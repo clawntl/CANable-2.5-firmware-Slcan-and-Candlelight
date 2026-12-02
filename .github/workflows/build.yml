@@ -1,7 +1,7 @@
 name: Build
 
 # Every push and pull request: builds all CANable 2.5 firmwares (Slcan + Candlelight, every board)
-# with arm-none-eabi-gcc and wraps them into .dfu files.
+# with arm-none-eabi-gcc and wraps them into .dfu files, and tests the host crate in Rust/.
 #
 # Releasing: Actions tab -> Release -> Run workflow. That sets FIRMWARE_VERSION in
 # Build/GCC_Rules.mk to today's date, commits it to main and runs this workflow with the new
@@ -100,6 +100,29 @@ jobs:
           path: Release/*
           if-no-files-found: error
 
+  # The host crate in Rust/ (used by CAN Bench): tested on every platform CAN Bench runs on,
+  # and a release waits for it, so a protocol change cannot ship with host code that fails.
+  rust:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: Rust
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q libudev-dev pkg-config
+      - name: Test
+        working-directory: Rust
+        run: cargo test --release
+
   # Builds of branches other than main are published as a pre-release "test-<branch>", replaced on
   # every push, so testers (and canable-hwtest) can download them without signing in. A pre-release is
   # never "latest": CAN Bench never downloads it as the firmware to flash.
@@ -128,7 +151,7 @@ jobs:
             --notes "Automatic build of branch \`$GITHUB_REF_NAME\` ($GITHUB_SHA) for testing. Not a release; replaced on every push."
 
   release:
-    needs: [version, build]
+    needs: [version, build, rust]
     if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
     steps:
