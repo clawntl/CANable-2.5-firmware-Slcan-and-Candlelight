@@ -47,6 +47,9 @@ static uint8_t      EpToChannel[16] = {0}; // reverse lookup table endpoint numb
 static kDfuStatus   DFU_Status      = {0};
 static uint8_t      CtlPort         = 0;   // the control request being answered (see usb_ctl_send())
 static tusb_control_request_t const* CtlRequest = NULL;
+// Endpoints to start again once the USB interrupt handler has finished (bit = endpoint number)
+static volatile uint16_t RearmOut = 0; // OUT: receive the next frame from the host
+static volatile uint16_t ZlpIn    = 0; // IN:  send the zero length packet
 
 static void ResetDfuStatus();
 
@@ -517,6 +520,8 @@ bool tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_requ
 static void USB_Reset(uint8_t rhport)
 {
     (void)rhport;
+    RearmOut = 0;
+    ZlpIn    = 0;
     for (uint8_t C=0; C<CANDLE_INRERFACE_COUNT; C++)
     {
         buf_class* inst = buf_get_instance(C);
@@ -574,15 +579,19 @@ static bool USB_ClassControl(uint8_t rhport, uint8_t stage, tusb_control_request
     return USB_ControlRequest(rhport, stage, req);
 }
 
-// A transfer on a Candlelight endpoint has finished (called from tud_task() in the main loop).
-// NOTE: handling this in the interrupt (xfer_isr) is NOT safe with the STM32 fsdev driver: it calls
-// the handler in the middle of its own endpoint handling, and starting the next transfer from there
-// corrupted multi-packet OUT transfers (CAN FD frames) on a WeAct Studio v2.
+// A transfer on a Candlelight endpoint has finished. Called in the USB interrupt (xfer_isr), as the
+// ST stack did: at full CAN FD load, waiting for the main loop before the OUT endpoint takes the next
+// frame cost about 20 % throughput. buf_store_can_frame_blob() is written for interrupt context.
+// The next transfer is NOT started here: the fsdev driver calls this in the middle of its endpoint
+// handling and afterwards resets the transfer's length, which corrupted a transfer started from here
+// (CAN FD frames arrived split and garbled). usb_class_after_irq() starts it instead.
 static bool USB_TransferDone(uint8_t rhport, uint8_t ep_addr, xfer_result_t result, uint32_t xferred_bytes)
 {
+    (void)rhport;
     (void)result;
     (void)xferred_bytes;
-    uint8_t channel = EpToChannel[ep_addr & 0xF];
+    uint8_t ep_num  = ep_addr & 0xF;
+    uint8_t channel = EpToChannel[ep_num];
     buf_class* usb_buf = buf_get_instance(channel);
 
     if (tu_edpt_dir(ep_addr) == TUSB_DIR_OUT)
@@ -590,9 +599,7 @@ static bool USB_TransferDone(uint8_t rhport, uint8_t ep_addr, xfer_result_t resu
         // host data has arrived on the USB OUT endpoint (0x02, 0x04, 0x06)
         // Legacy routes all traffic though interface 0
         buf_store_can_frame_blob(GLB_ProtoExt ? channel : 0, usb_buf->from_host_buf);
-
-        // receive the next frame
-        usbd_edpt_xfer(rhport, ep_addr, usb_buf->from_host_buf, sizeof(usb_buf->from_host_buf), false);
+        RearmOut |= 1u << ep_num;
     }
     else
     {
@@ -602,13 +609,43 @@ static bool USB_TransferDone(uint8_t rhport, uint8_t ep_addr, xfer_result_t resu
         if (usb_buf->SendZLP)
         {
             usb_buf->SendZLP = false;
-            usbd_edpt_xfer(rhport, ep_addr, NULL, 0, false);
+            ZlpIn |= 1u << ep_num;
         }
         else
         {
             usb_buf->TxBusy = false;
         }
     }
+    return true;
+}
+
+// Called at the end of the USB interrupt, after TinyUSB's driver has finished with the endpoints.
+void usb_class_after_irq()
+{
+    for (uint8_t ep = 1; RearmOut | ZlpIn; ep++)
+    {
+        uint16_t bit = 1u << ep;
+        if (RearmOut & bit)
+        {
+            RearmOut &= ~bit;
+            buf_class* usb_buf = buf_get_instance(EpToChannel[ep]);
+            usbd_edpt_xfer(0, ep, usb_buf->from_host_buf, sizeof(usb_buf->from_host_buf), true);
+        }
+        if (ZlpIn & bit)
+        {
+            ZlpIn &= ~bit;
+            usbd_edpt_xfer(0, 0x80 | ep, NULL, 0, true);
+        }
+    }
+}
+
+// not used: xfer_isr handles every transfer
+static bool USB_TransferTask(uint8_t rhport, uint8_t ep_addr, xfer_result_t result, uint32_t xferred_bytes)
+{
+    (void)rhport;
+    (void)ep_addr;
+    (void)result;
+    (void)xferred_bytes;
     return true;
 }
 
@@ -623,8 +660,8 @@ static const usbd_class_driver_t Candle_Driver =
     .reset           = USB_Reset,
     .open            = USB_Open,
     .control_xfer_cb = USB_ClassControl,
-    .xfer_cb         = USB_TransferDone,
-    .xfer_isr        = NULL,
+    .xfer_cb         = USB_TransferTask,
+    .xfer_isr        = USB_TransferDone,
     .sof             = NULL,
 };
 
@@ -655,7 +692,11 @@ void USBD_SendInDataToHost(uint8_t channel, uint8_t* buf, uint16_t len)
     // IMPORTANT:
     // The transfer does not copy the data: buf_class.to_host_buf must stay unchanged until it has been sent.
     // Data longer than 64 bytes is sent in several USB packets.
-    if (!usbd_edpt_xfer(0, EndpointsIN[channel], buf, len, false))
+    // interrupts off: the USB interrupt starts transfers on the other endpoints (usb_class_after_irq)
+    system_disable_irq();
+    bool started = usbd_edpt_xfer(0, EndpointsIN[channel], buf, len, false);
+    system_enable_irq();
+    if (!started)
     {
         usb_buf->TxBusy  = false;
         usb_buf->SendZLP = false;

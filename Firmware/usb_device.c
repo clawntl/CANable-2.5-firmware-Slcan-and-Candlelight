@@ -68,9 +68,12 @@ void tud_mount_cb()
 
 // STM32G4: low priority (control, bulk, interrupt, reset, suspend, wake-up, SOF) and high priority
 // (isochronous, unused) interrupts. STM32G0: one interrupt shared with UCPD.
-void USB_LP_IRQHandler()       { tud_int_handler(0); }
-void USB_HP_IRQHandler()       { tud_int_handler(0); }
-void USB_UCPD1_2_IRQHandler()  { tud_int_handler(0); }
+void USB_LP_IRQHandler()       { tud_int_handler(0); usb_class_after_irq(); }
+void USB_HP_IRQHandler()       { tud_int_handler(0); usb_class_after_irq(); }
+void USB_UCPD1_2_IRQHandler()  { tud_int_handler(0); usb_class_after_irq(); }
+
+// Candlelight starts its next transfers here (Candlelight/usb_class.c); nothing to do for Slcan.
+__attribute__((weak)) void usb_class_after_irq() {}
 
 // ---- Strings
 

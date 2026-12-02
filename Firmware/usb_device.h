@@ -67,3 +67,5 @@ void usb_get_serial_number(char serial_no[20]);
 const char* usb_class_string(uint8_t index);
 // The number of USB interfaces (part of the Candlelight serial number).
 uint8_t     usb_class_interface_count();
+// Called at the end of the USB interrupt (optional).
+void        usb_class_after_irq();
