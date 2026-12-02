@@ -48,13 +48,20 @@ void buf_process(uint8_t channel, uint32_t tick_now)
     const uint8_t* rx_data = usb_cdc_rx_packet(&rx_len);
     if (rx_data != NULL)
     {
-        // Fill up slcan_str until a carriage return is found, then parse the command
-        for (uint32_t i = 0; i < rx_len; i++)
+        // Fill up slcan_str until a carriage return is found, then parse the command.
+        // STM32G0 (slow): only one command per pass. A packet can hold several, and the CAN FIFOs must be
+        // emptied in between. The faster STM32G4 takes the whole packet.
+        uint32_t i = 0;
+        while (i < rx_len)
 	    {
-            if (rx_data[i] == '\r')
+            uint8_t chr = rx_data[i++];
+            if (chr == '\r')
             {
                 control_parse_command(slcan_str, slcan_str_index);
                 slcan_str_index = 0;
+#if defined(STM32G0xx)
+                break;
+#endif
             }
             else
             {
@@ -64,10 +71,10 @@ void buf_process(uint8_t channel, uint32_t tick_now)
                     error_assert(channel, APP_UsbInOverflow, false);
                     slcan_str_index = 0;
                 }
-                slcan_str[slcan_str_index++] = rx_data[i];
+                slcan_str[slcan_str_index++] = chr;
             }
         }
-        usb_cdc_rx_done(); // rx_data is free again
+        usb_cdc_rx_done(i); // the rest of the packet stays for the next pass
     }
 
     // Process CDC transmit buffer

@@ -13,7 +13,8 @@ turns that heading into the new version; the section becomes the release notes o
 - **Fewer lost frames with short frames at high bus load**: each pass of the main loop now empties the
   CAN FIFOs (3 elements each) instead of taking one packet and one Tx event, and Slcan builds its Tx
   echo without `sprintf()`. Before, Slcan lost frames (and could report "Tx Timeout") with short 29-bit
-  frames at 1 Mbit/s.
+  frames at 1 Mbit/s. On STM32G0 Slcan also runs only one command per pass: no frames lost, but about
+  19 % less classic throughput than without that limit.
 - **License: AGPL-3.0-or-later for everything, the firmware included.** With the ST USB code gone, the
   extra permission for it (`LICENSE-ST-EXCEPTION`) is no longer needed. The original MIT and BSD
   notices are kept.

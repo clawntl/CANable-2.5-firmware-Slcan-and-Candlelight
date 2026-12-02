@@ -106,6 +106,7 @@ static uint8_t           RxData[RX_PACKETS][CDC_DATA_FS_MAX_PACKET_SIZE] __attri
 static volatile uint32_t RxLen [RX_PACKETS];
 static volatile uint32_t RxHead    = 0;     // written by the interrupt: the packet being received
 static volatile uint32_t RxTail    = 0;     // written by the main loop: the oldest received packet
+static volatile uint32_t RxPos     = 0;     // bytes of the oldest packet that the main loop has already taken
 static volatile bool     RxStopped = false; // all buffers are full: the endpoint is closed, the host waits
 static volatile bool     TxBusy    = false;
 static bool              SendZLP   = false;
@@ -141,16 +142,23 @@ const uint8_t* usb_cdc_rx_packet(uint32_t* len)
     uint32_t tail = RxTail;
     if (tail == RxHead)
         return NULL;
-    *len = RxLen[tail];
-    return RxData[tail];
+    *len = RxLen[tail] - RxPos;
+    return RxData[tail] + RxPos;
 }
 
-void usb_cdc_rx_done()
+void usb_cdc_rx_done(uint32_t count)
 {
     system_disable_irq();
     if (RxTail != RxHead) // not after a bus reset since usb_cdc_rx_packet()
-        RxTail = (RxTail + 1) % RX_PACKETS;
-    if (RxStopped) // the interrupt found no free buffer: there is one now
+    {
+        RxPos += count;
+        if (RxPos >= RxLen[RxTail])
+        {
+            RxPos  = 0;
+            RxTail = (RxTail + 1) % RX_PACKETS;
+        }
+    }
+    if (RxStopped && (RxHead + 1) % RX_PACKETS != RxTail) // the interrupt found no free buffer: there is one now
     {
         RxStopped = false;
         usbd_edpt_xfer(0, CDC_OUT_EP, RxData[RxHead], CDC_DATA_FS_MAX_PACKET_SIZE, false);
@@ -199,6 +207,7 @@ static void USB_Reset(uint8_t rhport)
     RxStopped = false;
     RxHead    = 0;
     RxTail    = 0;
+    RxPos     = 0;
 }
 
 static uint16_t USB_Open(uint8_t rhport, tusb_desc_interface_t const* itf, uint16_t max_len)

@@ -15,4 +15,4 @@ void           usb_cdc_write(const uint8_t* buf, uint32_t len);
 bool           usb_cdc_tx_idle();
 // The oldest packet from the host, NULL if there is none. It stays valid until usb_cdc_rx_done().
 const uint8_t* usb_cdc_rx_packet(uint32_t* len);
-void           usb_cdc_rx_done();
+void           usb_cdc_rx_done(uint32_t count);
