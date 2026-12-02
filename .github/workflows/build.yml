@@ -183,6 +183,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="test-${GITHUB_REF_NAME//\//-}"
+          # an older run that finishes late must not replace the newer build
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "The branch has moved on to $head: not publishing this older build."
+            exit 0
+          fi
           mkdir dist
           find art -type f -exec cp {} dist/ \;
           ls -l dist
