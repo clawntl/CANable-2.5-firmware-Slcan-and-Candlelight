@@ -20,6 +20,9 @@ STM32 "fsdev" USB driver (STM32G0 / STM32G4) — from release **0.21.0**
 - On OUT completion the transfer's length is reset only for endpoint 0, and before the completion is
   reported, so a class may start its next transfer from `xfer_isr` (it must, for double-buffered
   endpoints: the next packet may already be waiting).
+- The buffer sizes of a double-buffered endpoint are written once, when it is opened. Upstream rewrites the
+  receive size for every transfer; with two buffers the next packet may already be in one of them, and that
+  write clears its received byte count (seen as corrupted CAN frames).
 
 Why: a single-buffered bulk OUT endpoint NAKs the second packet of a transfer until the first has been
 copied, and hosts retry it noticeably later. Measured on a WeAct Studio v2 (STM32G431) with

@@ -404,7 +404,9 @@ static void handle_ctr_rx(uint32_t ep_id) {
     // all bytes received or short packet
 
     // For ch32v203: reset rx bufsize to mps to prevent race condition to cause PMAOVR (occurs with msc write10)
-    btable_set_rx_bufsize(ep_id, BTABLE_BUF_RX, xfer->max_packet_size);
+    if (!dbl_bulk) { // local patch: never touch the buffer descriptors of a double-buffered endpoint
+      btable_set_rx_bufsize(ep_id, BTABLE_BUF_RX, xfer->max_packet_size);
+    }
 
     // local patch: reset before reporting, so that a transfer the class starts from xfer_isr (inside this
     // call) keeps its length. Upstream resets after the call (meant for ch32 EP0), which cleared it.
@@ -657,6 +659,10 @@ bool dcd_edpt_open(uint8_t rhport, const tusb_desc_endpoint_t *desc_ep) {
     uint32_t pma_addr = dcd_pma_alloc(packet_size, true);
     btable_set_addr(ep_idx, 0, (uint16_t)pma_addr);
     btable_set_addr(ep_idx, 1, (uint16_t)(pma_addr >> 16));
+    // both buffers take full packets; set here only: the hardware writes a buffer's count field when a
+    // packet arrives, and rewriting it later (while the next packet may already be in it) loses that count
+    btable_set_rx_bufsize(ep_idx, 0, packet_size);
+    btable_set_rx_bufsize(ep_idx, 1, packet_size);
     ep_reg |= U_EP_KIND;
     ep_change_status(&ep_reg, TUSB_DIR_OUT, EP_STAT_NAK);
     ep_change_dtog(&ep_reg, TUSB_DIR_OUT, 0);
@@ -831,10 +837,11 @@ static bool edpt_xfer(uint8_t rhport, uint8_t ep_num, tusb_dir_t dir) {
   #else
     bool const dbl_buf = ep_is_dbl_bulk(ep_reg); // local patch
   #endif
-    if (dbl_buf) {
-      if (ep_is_dbl_bulk(ep_reg)) {
-        cnt = xfer->max_packet_size; // local patch: a packet may already be in a buffer; accept full packets
-      }
+    if (ep_is_dbl_bulk(ep_reg)) {
+      // local patch: buffer sizes were set when the endpoint was opened. Don't write them again: the next
+      // packet may already be in one of the buffers, and writing the size clears its received count.
+      (void)cnt;
+    } else if (dbl_buf) {
       btable_set_rx_bufsize(ep_idx, 0, cnt);
       btable_set_rx_bufsize(ep_idx, 1, cnt);
     } else {
