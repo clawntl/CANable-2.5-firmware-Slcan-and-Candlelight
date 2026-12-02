@@ -10,7 +10,6 @@
 //  I'am a Windows developer and I'm not interested in Linux.
 //  However, I wrote this class for the Linux community with the help of Gemini.
 //  This class has never been compiled and never been tested.
-//  Finish and test this class on Linux, then send it to elmue@gmx.de
 //
 // =======================================================================================================
 

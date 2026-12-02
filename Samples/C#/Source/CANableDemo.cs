@@ -51,11 +51,11 @@ using eDeviceFlags        = CANable.Candlelight.eDeviceFlags;
 using eMessageType        = CANable.Candlelight.eMessageType;
 using eBusStatus          = CANable.Candlelight.eBusStatus;
 using eErrorLevel         = CANable.Candlelight.eErrorLevel;
-using cTxEchoElmue        = CANable.Candlelight.cTxEchoElmue;
-using cRxFrameElmue       = CANable.Candlelight.cRxFrameElmue;
-using cErrorElmue         = CANable.Candlelight.cErrorElmue;
-using cStringElmue        = CANable.Candlelight.cStringElmue;
-using cBusloadElmue       = CANable.Candlelight.cBusloadElmue;
+using cTxEchoExt        = CANable.Candlelight.cTxEchoExt;
+using cRxFrameExt       = CANable.Candlelight.cRxFrameExt;
+using cErrorExt         = CANable.Candlelight.cErrorExt;
+using cStringExt        = CANable.Candlelight.cStringExt;
+using cBusloadExt       = CANable.Candlelight.cBusloadExt;
 using cDetail             = CANable.Candlelight.cDetail;
 using AbortException      = CANable.Candlelight.AbortException;
 using Utils               = CANable.Utils;
@@ -114,7 +114,7 @@ class Program
         int s32_Height = Math.Min(Console.LargestWindowHeight, 60) - 4;
         Console.SetWindowSize(s32_Width, s32_Height);
 
-        Console.Title = "ElmüSoft Candlelight C# Demo";
+        Console.Title = "CANable 2.5 Candlelight C# Demo";
 
         // loads variable ge_RunDemo
         if (!TestSelection())
@@ -123,7 +123,7 @@ class Program
         // Print Header
         Console.Clear();
         Print(ConsoleColor.Yellow, "=============================================================================\n");
-        Print(ConsoleColor.Yellow, "                CANable 2.5 Candlelight C# Demo by ElmüSoft                  \n");
+        Print(ConsoleColor.Yellow, "                CANable 2.5 Candlelight C# Demo                  \n");
         Print(ConsoleColor.Yellow, "                            ");
         switch (ge_RunDemo)
         {
@@ -343,7 +343,7 @@ class Program
             // IMPORTANT: Each connected USB adapter must use it's own ID, otherwise CAN errors when sending!
             mk_TxPackets[0] = new CanPacket();
             mk_TxPackets[0].ms32_ID = 0x7E0 + ms32_DeviceIndex; 
-            mk_TxPackets[0].mi_Data.AddRange(Encoding.ASCII.GetBytes("ElmuSoft"));
+            mk_TxPackets[0].mi_Data.AddRange(Encoding.ASCII.GetBytes("CAN-Demo"));
 
             mk_TxPackets[1] = new CanPacket();
             mk_TxPackets[1].ms32_ID = mk_TxPackets[0].ms32_ID;
@@ -519,14 +519,14 @@ class Program
             {
                 case eMessageType.RxFrame:
                 {
-                    CanPacket i_Packet = mi_Candle.RxFrameToCanPacket((cRxFrameElmue)i_Header);
+                    CanPacket i_Packet = mi_Candle.RxFrameToCanPacket((cRxFrameExt)i_Header);
                     Print(ConsoleColor.White, " Recv");
                     Print(ConsoleColor.Cyan,  " {0}", i_Packet);
                     break;
                 }
                 case eMessageType.TxEcho:
                 {
-                    CanPacket i_EchoPacket = mi_Candle.GetTxEchoPacket((cTxEchoElmue)i_Header); 
+                    CanPacket i_EchoPacket = mi_Candle.GetTxEchoPacket((cTxEchoExt)i_Header); 
                     Print(ConsoleColor.White, " Echo");
                     if (i_EchoPacket == null) Print(ConsoleColor.Red, " Invalid echo marker received");
                     else                      Print(ConsoleColor.DarkGreen, " {0}", i_EchoPacket);
@@ -536,7 +536,7 @@ class Program
                 {
                     eBusStatus  e_BusStatus;
                     eErrorLevel e_ErrLevel;
-                    String s_Error = mi_Candle.FormatCanErrors((cErrorElmue)i_Header, out e_BusStatus, out e_ErrLevel);
+                    String s_Error = mi_Candle.FormatCanErrors((cErrorExt)i_Header, out e_BusStatus, out e_ErrLevel);
                     ConsoleColor e_Color = ConsoleColor.Gray;
                     if (e_ErrLevel == eErrorLevel.Medium) e_Color = ConsoleColor.Yellow;
                     if (e_ErrLevel == eErrorLevel.High)   e_Color = ConsoleColor.Red;
@@ -546,14 +546,14 @@ class Program
                 }
                 case eMessageType.String:
                 {
-                    cStringElmue i_String = (cStringElmue)i_Header;
+                    cStringExt i_String = (cStringExt)i_Header;
                     Print(ConsoleColor.White, " Debg");
                     Print(ConsoleColor.Gray,  " {0}", i_String.Message);
                     break;
                 }
                 case eMessageType.Busload:
                 {
-                    cBusloadElmue i_Busload = (cBusloadElmue)i_Header;
+                    cBusloadExt i_Busload = (cBusloadExt)i_Header;
                     Print(ConsoleColor.White, " Load");
                     Print(ConsoleColor.Gray,  " Busload: {0}%", i_Busload.mu8_BusLoad);
                     break;
@@ -647,7 +647,7 @@ class Program
         {
             Print(ConsoleColor.Red, "\nNo Candlelight device connected or in wrong operatiom mode or driver not installed correctly.\n"
                                   + "Legacy Candlelight firmware has bugs that prevent the correct driver installation.\n"
-                                  + "Make sure you have the new CANable 2.5 firmware from ElmüSoft.\n");
+                                  + "Make sure you have the CANable 2.5 firmware.\n");
             return false;
         }
 

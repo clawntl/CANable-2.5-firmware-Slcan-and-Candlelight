@@ -361,7 +361,7 @@ eFeedback system_set_option_bytes(eOptionBytes e_Option)
 
     // IMPORTANT:
     // If previous errors are not cleared, HAL_FLASHEx_OBProgram() will fail.
-    // This was wrong in all legacy firmware versions. (fixed by ElmüSoft)
+    // This was wrong in all legacy firmware versions. (fixed in CANable 2.5)
     // The programmers did not even notice this bug because of a non-existent error handling (sloppy code).
     __HAL_FLASH_CLEAR_FLAG(FLASH_FLAG_ALL_ERRORS);
 

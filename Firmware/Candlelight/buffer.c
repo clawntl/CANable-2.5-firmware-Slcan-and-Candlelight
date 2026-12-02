@@ -20,11 +20,11 @@
 // ----- Globals
 extern eUserFlags GLB_UserFlags[CHANNEL_COUNT];
 
-// Global flag that enables the new ElmüSoft protocol for maximum USB throughput (Candlelight only).
-// It is not possible to enable the ElmüSoft protocol only for an individual channel,
-// because ElmüSoft uses different USB interfaces while Legacy routes all traffic through the first USB interface.
+// Global flag that enables the extended protocol for maximum USB throughput (Candlelight only).
+// It is not possible to enable the extended protocol only for an individual channel,
+// because the extended protocol uses different USB interfaces while Legacy routes all traffic through the first USB interface.
 // To interpret the bytes of a USB packet, that was received from the host in usb_class.c, the protocol must be known.
-bool GLB_ProtoElmue = false;
+bool GLB_ProtoExt = false;
 
 // ----- Class Instance
 buf_class  buf_inst[CHANNEL_COUNT] = {0};
@@ -103,12 +103,12 @@ void buf_process_host(uint8_t channel, buf_class* usb_buf)
         return; // nothing to be sent
 
     uint16_t len;
-    if (GLB_ProtoElmue) // new ElmüSoft protocol
+    if (GLB_ProtoExt) // extended protocol
     {
-        // Using the optimized new ElmüSoft protocol reduces unnecessary USB overhead as it was sent by the legacy firmware.
+        // Using the optimized extended protocol reduces unnecessary USB overhead as it was sent by the legacy firmware.
         // If a CAN frame has only 2 data bytes, send only 2 data bytes over USB.
-        // All ElmüSoft messages use the same header, no matter if CAN packet or an ASCII message.
-        // If ELM_DevFlagSendUsbBlobs is set --> send multiple fames in one blob to the host.
+        // All extended-protocol messages use the same header, no matter if CAN packet or an ASCII message.
+        // If EXT_DevFlagSendUsbBlobs is set --> send multiple fames in one blob to the host.
 
         // Send blob with multiple frames
         if ((GLB_UserFlags[channel] & USR_SendBlobs) && !usb_buf->host_fifo.IsEmpty)
@@ -142,7 +142,7 @@ void buf_process_host(uint8_t channel, buf_class* usb_buf)
                 FifoRead(&usb_buf->host_fifo, &k_HostFrame, sizeof(k_HostFrame), FIFO_ReadNext);
             }
         }
-        else // only one ElmüSoft frame to be sent
+        else // only one extended-protocol frame to be sent
         {
             len = k_HostFrame.Header.size;
             memcpy(usb_buf->to_host_buf, &k_HostFrame, len);
@@ -186,9 +186,9 @@ void buf_process_can(uint8_t channel, buf_class* can_buf)
     can_send_packet(channel, &k_CanFrame.header, k_CanFrame.data);
     // At this point the Tx packet is in the CAN Tx FIFO, but it has not yet been transmitted to CAN bus.
 
-    if (GLB_ProtoElmue) // new ElmüSoft protocol
+    if (GLB_ProtoExt) // extended protocol
     {
-        // The new ElmüSoft firmware sends an echo marker when the packet has REALLY been dispatched to CAN bus.
+        // The new CANable 2.5 firmware sends an echo marker when the packet has REALLY been dispatched to CAN bus.
         // This is when HAL_FDCAN_GetTxEvent() received the Tx event.
         // Here is nothing to be sent now because the packet is in the Tx FIFO and may wait there eternally until an ACK is received.
     }
@@ -223,7 +223,7 @@ void buf_process_can(uint8_t channel, buf_class* can_buf)
 void buf_store_can_frame_blob(uint8_t channel, uint8_t* can_frame)
 {
     kBlob* blob = (kBlob*)can_frame;
-    if (GLB_ProtoElmue && blob->msg_type == MSG_TxBlob)
+    if (GLB_ProtoExt && blob->msg_type == MSG_TxBlob)
     {
         kFifo* can_fifo = &buf_inst[channel].can_fifo;
         if (can_fifo->Count + blob->frame_count > can_fifo->MaxCount)
@@ -237,7 +237,7 @@ void buf_store_can_frame_blob(uint8_t channel, uint8_t* can_frame)
         int offset = sizeof(kBlob);
         for (uint8_t i=0; i<blob->frame_count; i++)
         {
-            kTxFrameElmue* tx_frame = (kTxFrameElmue*)(can_frame + offset);
+            kTxFrameExt* tx_frame = (kTxFrameExt*)(can_frame + offset);
             if (offset + tx_frame->header.size > MAX_BLOB_SIZE)
             {
                 error_assert(channel, APP_CanTxOverflow, true); // both LED ON
@@ -256,7 +256,7 @@ void buf_store_can_frame_blob(uint8_t channel, uint8_t* can_frame)
 }
 
 // private function
-// Enqueue a Tx frame (kTxFrameElmue or kHostFrameLegacy) received from USB
+// Enqueue a Tx frame (kTxFrameExt or kHostFrameLegacy) received from USB
 bool buf_store_can_frame(uint8_t channel, uint8_t* can_frame)
 {
     uint32_t can_id;
@@ -264,9 +264,9 @@ bool buf_store_can_frame(uint8_t channel, uint8_t* can_frame)
     int      can_dlc = 0;
     uint8_t  marker  = 0;
     uint8_t* frame_data;
-    if (GLB_ProtoElmue) // new ElmüSoft protocol
+    if (GLB_ProtoExt) // extended protocol
     {
-        kTxFrameElmue *tx_frame = (kTxFrameElmue*)can_frame;
+        kTxFrameExt *tx_frame = (kTxFrameExt*)can_frame;
         if (tx_frame->header.msg_type != MSG_TxFrame)
         {
             error_assert(channel, APP_CanTxFail, true); // both LED ON
@@ -278,7 +278,7 @@ bool buf_store_can_frame(uint8_t channel, uint8_t* can_frame)
         marker     = tx_frame->marker;
         frame_data = tx_frame->data_start;
 
-        int byte_count = (int)tx_frame->header.size - (int)sizeof(kTxFrameElmue);
+        int byte_count = (int)tx_frame->header.size - (int)sizeof(kTxFrameExt);
 
         // Remote frames never send data bytes. The host can write the DLC value into the first data byte, otherwise DLC = 0 is sent.
         if (can_id & CAN_ID_RTR)
@@ -351,7 +351,7 @@ bool buf_store_can_frame(uint8_t channel, uint8_t* can_frame)
 
         tx_header.FDFormat = FDCAN_FD_CAN;
 
-        // This was totally wrong in the orginal code (fixed by Elmüsoft)
+        // This was totally wrong in the orginal code (fixed in CANable 2.5)
         if (flags & FRM_BRS) // BRS bit is set if recessive
             tx_header.BitRateSwitch = FDCAN_BRS_ON;
     }
@@ -415,7 +415,7 @@ void buf_store_rx_packet_echo(uint8_t channel, FDCAN_RxHeaderTypeDef *rx_header,
     // ------------------------
 
     kHostFrameUnion k_HostFrame; // size = 80 byte
-    if (GLB_ProtoElmue) // new ElmüSoft protocol
+    if (GLB_ProtoExt) // extended protocol
     {
         uint8_t byte_count;
         if (can_id & CAN_ID_RTR)
@@ -426,8 +426,8 @@ void buf_store_rx_packet_echo(uint8_t channel, FDCAN_RxHeaderTypeDef *rx_header,
         }
         else byte_count = utils_dlc_to_byte_count(can_dlc);
 
-        kRxFrameElmue* frame   = &k_HostFrame.RxFrame;
-        frame->header.size     = sizeof(kRxFrameElmue) + byte_count;
+        kRxFrameExt* frame   = &k_HostFrame.RxFrame;
+        frame->header.size     = sizeof(kRxFrameExt) + byte_count;
         frame->header.msg_type = MSG_RxFrame;
         frame->flags           = flags;
         frame->can_id          = can_id;
@@ -471,11 +471,11 @@ void buf_store_rx_packet_echo(uint8_t channel, FDCAN_RxHeaderTypeDef *rx_header,
 // the legacy protocol never comes here. It sends a fake echo.
 void buf_store_tx_echo(uint8_t channel, FDCAN_TxEventFifoTypeDef* tx_event)
 {
-    if (!GLB_ProtoElmue) // legacy protocol -> Tx Echo not supported
+    if (!GLB_ProtoExt) // legacy protocol -> Tx Echo not supported
         return;
 
-    kTxEchoElmue k_Echo;
-    k_Echo.header.size     = sizeof(kTxEchoElmue);
+    kTxEchoExt k_Echo;
+    k_Echo.header.size     = sizeof(kTxEchoExt);
     k_Echo.header.msg_type = MSG_TxEcho;
     k_Echo.marker          = tx_event->MessageMarker;
     k_Echo.timestamp       = system_get_timestamp();
@@ -496,11 +496,11 @@ void buf_store_error(uint8_t channel)
     memset(&k_HostFrame, 0, sizeof(k_HostFrame));
 
     kHostFrameLegacy* frame_gs    = &k_HostFrame.Legacy;
-    kErrorElmue*      frame_elmue = &k_HostFrame.Error;
+    kErrorExt*      frame_ext = &k_HostFrame.Error;
 
     uint8_t* frame_data;
-    if (GLB_ProtoElmue) // new ElmüSoft protocol
-        frame_data = frame_elmue->err_data;
+    if (GLB_ProtoExt) // extended protocol
+        frame_data = frame_ext->err_data;
     else // legacy Geschwister Schneider protocol
         frame_data = frame_gs->pack_classic.data;
 
@@ -549,7 +549,7 @@ void buf_store_error(uint8_t channel)
             break;
     }
 
-    if (!GLB_ProtoElmue) // legacy mode
+    if (!GLB_ProtoExt) // legacy mode
     {
         // The host uses the new protocol    --> all the app_flags are sent in byte 5
         // The host uses the legacy protocol --> clone the flags to ID and Byte 1
@@ -570,15 +570,15 @@ void buf_store_error(uint8_t channel)
 	frame_data[6] = state->tx_err_count;
 	frame_data[7] = state->rx_err_count;
 
-    if (GLB_ProtoElmue) // new ElmüSoft protocol
+    if (GLB_ProtoExt) // extended protocol
     {
-        frame_elmue->header.size     = sizeof(kErrorElmue);
-        frame_elmue->header.msg_type = MSG_Error;
-        frame_elmue->err_id          = can_id; // the flag CAN_ID_Error is not needed as we have MSG_Error
-        frame_elmue->timestamp       = u32_Timestamp;
+        frame_ext->header.size     = sizeof(kErrorExt);
+        frame_ext->header.msg_type = MSG_Error;
+        frame_ext->err_id          = can_id; // the flag CAN_ID_Error is not needed as we have MSG_Error
+        frame_ext->timestamp       = u32_Timestamp;
 
         if ((GLB_UserFlags[channel] & USR_Timestamp) == 0)
-            frame_elmue->header.size -= 4;
+            frame_ext->header.size -= 4;
     }
     else // legacy Geschwister Schneider protocol
     {
@@ -614,14 +614,14 @@ buf_class* buf_get_instance(uint8_t channel)
 // kHostFrameLegacy.channel tells the host which channel is the origin/destination of the packet.
 buf_class* buf_get_inst_for_usb(uint8_t channel)
 {
-    if (GLB_ProtoElmue)
-        return &buf_inst[channel]; // ElmüSoft -> send each CAN channel through it's own USB interface 0, 2 or 3
+    if (GLB_ProtoExt)
+        return &buf_inst[channel]; // extended protocol -> send each CAN channel through it's own USB interface 0, 2 or 3
     else
         return &buf_inst[0];       // Legacy   -> send all CAN channels through USB interface 0
 }
 
 // ============================================ FIFO ===================================================
-// Fifo added by ElmüSoft
+// Fifo Added in CANable 2.5
 // This Fifo replaces the extremely ugly and clumsy ringbuffer of the legacy firmware
 
 void FifoReset(kFifo* Fifo, void* Ptr, int Size, int Capacity)

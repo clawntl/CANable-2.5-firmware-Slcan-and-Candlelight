@@ -160,7 +160,7 @@ struct kSetup
 {
     uint8_t   bRequestType; // eSetupRecip | eSetupType | eDirection
     uint8_t   bRequest;     // GS_ReqGetCapabilities,... / DFU_RequDetach, DFU_RequGetStatus,...
-    uint16_t  wValue;       // CAN Channel / ePinID for ELM_ReqGetPinStatus
+    uint16_t  wValue;       // CAN Channel / ePinID for EXT_ReqGetPinStatus
     uint16_t  wIndex;       // Interface number (0 = Candlelight, 1 = DFU)
     uint16_t  wLength;      // Byte count
 };
@@ -254,7 +254,7 @@ struct kDevInfo
     
     // the following members are set in Candlelight::Open()
     uint8_t                  mu8_Channel;         // CAN channel 0,1,2
-    bool                     mb_IsElmueSoft;      // The adapter supports the ElmüSoft protocol
+    bool                     mb_IsExtended;      // The adapter supports the extended protocol
     bool                     mb_SupportsFD;       // The adapter supports CAN FD
     kCapabilityClassic       mk_Capability;       // see Candlelight_def.h
     kCapabilityFD            mk_CapabilityFD;     // see Candlelight_def.h
@@ -272,7 +272,7 @@ struct kDevInfo
         mu16_MaxPackSizeIN  = 0;
         mu16_MaxPackSizeOUT = 0;
         mu8_Channel         = 0;        
-        mb_IsElmueSoft      = false;
+        mb_IsExtended      = false;
         mb_SupportsFD       = false;
         memset(&mk_DeviceDescr,   0, sizeof(mk_DeviceDescr));
         memset(&mk_InterfDescr,   0, sizeof(mk_InterfDescr));

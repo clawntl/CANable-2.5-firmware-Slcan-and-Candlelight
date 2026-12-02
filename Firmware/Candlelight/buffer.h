@@ -64,8 +64,8 @@ typedef struct
     // The result was an adapter not sending anymore and even crashes when the buffer got full!
     // Nobody ever noticed that because of a complete lack of proper error handling.
     // The legacy firmware did not even set an error flag when a buffer overflow occurred.
-    uint8_t  to_host_buf  [MAX_BLOB_SIZE]; // stores USB IN  data during transmission (fixed by ElmüSoft)
-    uint8_t  from_host_buf[MAX_BLOB_SIZE]; // stores USB OUT data after reception     (fixed by ElmüSoft)   
+    uint8_t  to_host_buf  [MAX_BLOB_SIZE]; // stores USB IN  data during transmission (fixed in CANable 2.5)
+    uint8_t  from_host_buf[MAX_BLOB_SIZE]; // stores USB OUT data after reception     (fixed in CANable 2.5)   
     
 }  __attribute__ ((aligned (4))) buf_class;
 

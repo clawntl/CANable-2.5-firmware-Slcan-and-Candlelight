@@ -33,7 +33,7 @@
 
 # ===================================================================================
 
-# This class demonstrates the new CANable 2.5 ElmüSoft protocol.
+# This class demonstrates the new CANable 2.5 extended protocol.
 
 import sys
 import traceback
@@ -102,7 +102,7 @@ gs64_LastStamp   = 0
 def CanableDemo() -> None:
     # Increase console buffer for 3000 lines output with 300 chars per line
     # Set console window to 120 chars in 60 lines
-    OsLibrary.SetUpConsole(300, 3000, 120, 60, "ElmüSoft Candlelight Python Demo")
+    OsLibrary.SetUpConsole(300, 3000, 120, 60, "CANable 2.5 Candlelight Python Demo")
 
     # Only required for Linux
     OsLibrary.SwitchTerminalToNonCanonical()
@@ -113,7 +113,7 @@ def CanableDemo() -> None:
         # Print Header
         OsLibrary.ClearConsole()
         OsLibrary.PrintConsole(eConsole.Yellow, "=============================================================================\n")
-        OsLibrary.PrintConsole(eConsole.Yellow, "              CANable 2.5 Candlelight Python Demo by ElmüSoft                \n")
+        OsLibrary.PrintConsole(eConsole.Yellow, "              CANable 2.5 Candlelight Python Demo                \n")
         OsLibrary.PrintConsole(eConsole.Yellow, "                            ")
         if ge_RunDemo == eDemo.Receive:    OsLibrary.PrintConsole(eConsole.Yellow, "Receive Only Demo\n")
         if ge_RunDemo == eDemo.SlowSingle: OsLibrary.PrintConsole(eConsole.Yellow, "Slow Tx Single Packet Demo\n")
@@ -299,7 +299,7 @@ def LoadSlowTxPackets(b_Init: bool) -> None:
 
         # IMPORTANT: Each connected USB adapter must use it's own ID, otherwise CAN errors when sending!
         gk_TxPackets[0].mu32_ID  = 0x7E0 + gs32_DeviceIndex
-        gk_TxPackets[0].mu8_Data = bytearray(b"ElmuSoft")
+        gk_TxPackets[0].mu8_Data = bytearray(b"CAN-Demo")
 
         gk_TxPackets[1].mu32_ID  = gk_TxPackets[0].mu32_ID
         gk_TxPackets[1].mu8_Data = bytearray(b"TxBlob 2")
@@ -526,7 +526,7 @@ def OpenDevice() -> bool:
     if len(i_Devices) == 0:
         OsLibrary.PrintConsole(eConsole.Red, "\nNo Candlelight device connected or in wrong operatiom mode or driver not installed correctly.\n"
                                              "Legacy Candlelight firmware has bugs that prevent the correct driver installation.\n"
-                                             "Make sure you have the new CANable 2.5 firmware from ElmüSoft.\n")
+                                             "Make sure you have the CANable 2.5 firmware.\n")
         return False
 
     # -----------------------------------------

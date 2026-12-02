@@ -6,6 +6,13 @@ turns that heading into the new version; the section becomes the release notes o
 
 ## Unreleased
 
+- **USB manufacturer string** is now the adapter's maker ("WeAct Studio", "MKS Makerbase",
+  "Jhoinrch", "DSD TECH", "BIGTREETECH", "Oleksii", "Openlight Labs"; "CANable" for Multiboard
+  builds, which run on adapters from several makers). New `ADAPTER_MAKER` in `Firmware/settings.h`.
+- Code names of the extended protocol are neutral now: `ELM_…` → `EXT_…`, `…Elmue` → `…Ext`
+  (e.g. `kTxFrameExt`, `EXT_DevFlagProtocolExt`), in the firmware and the C++, C# and Python
+  samples. The values sent over USB are unchanged, so existing host software keeps working.
+
 - Documentation: ElmüSoft's manual is now also in Markdown in [docs/](docs/) (user manual, Slcan and
   Candlelight developer manuals, firmware developer manual), plus a guide to building and releasing.
 - Repository tidied up: `docs/` (manual, images, reference datasheets), `Samples/` (demo

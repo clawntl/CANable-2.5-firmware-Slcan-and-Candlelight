@@ -44,7 +44,7 @@ using namespace CANable;
 // must be equal to CAN_QUEUE_SIZE in buffer.h in the firmware
 #define CAN_QUEUE_SIZE    64
 
-// This class implements the new CANable 2.5 ElmüSoft protocol.
+// This class implements the new CANable 2.5 extended protocol.
 Candlelight::Candlelight()
 {
     mb_InitDone = false;
@@ -147,7 +147,7 @@ uint32_t Candlelight::Open(kUsbDevice* pk_Device)
 
     // Reset() should always be the first command.
     // The device may still be open --> close it, which resets all variables in the firmware.
-    // And the CANable 2.5 firmware allows to set ELM_DevFlagProtocolElmue which enables debug messages at the very beginnning.
+    // And the CANable 2.5 firmware allows to set EXT_DevFlagProtocolExt which enables debug messages at the very beginnning.
     if ((u32_Error = Reset()))
         return u32_Error;
 
@@ -155,7 +155,7 @@ uint32_t Candlelight::Open(kUsbDevice* pk_Device)
     if ((u32_Error = CtrlTransfer(DIR_In, GS_ReqGetCapabilities, mu8_Channel, &mpk_Info->mk_Capability, sizeof(kCapabilityClassic))))
         return u32_Error;
 
-    mpk_Info->mb_IsElmueSoft =  (mpk_Info->mk_Capability.feature & ELM_DevFlagProtocolElmue) > 0;
+    mpk_Info->mb_IsExtended =  (mpk_Info->mk_Capability.feature & EXT_DevFlagProtocolExt) > 0;
     mpk_Info->mb_SupportsFD  = ((mpk_Info->mk_Capability.feature & GS_DevFlagCAN_FD) && 
                                 (mpk_Info->mk_Capability.feature & GS_DevFlagBitTimingFD));
 
@@ -174,29 +174,29 @@ uint32_t Candlelight::Open(kUsbDevice* pk_Device)
     mi_Details.push_back(kDetail("Hardware Version", cUtils::FormatBcdVersion(mpk_Info->mk_DeviceVersion.hw_version_bcd)));  
     mi_Details.push_back(kDetail("Firmware Version", cUtils::FormatBcdVersion(mpk_Info->mk_DeviceVersion.sw_version_bcd)));  
 
-    if (mpk_Info->mb_IsElmueSoft) // not BCD encoded
+    if (mpk_Info->mb_IsExtended) // not BCD encoded
         mi_Details.push_back(kDetail("HAL Version", cUtils::Format("%u.%u.%u", mpk_Info->mk_DeviceVersion.hal_ver_high,
                                                                                mpk_Info->mk_DeviceVersion.hal_ver_mid,
                                                                                mpk_Info->mk_DeviceVersion.hal_ver_low)));
 
-    mi_Details.push_back(kDetail("Firmware Type",   mpk_Info->mb_IsElmueSoft ? "CANable 2.5" : "Legacy"));        
+    mi_Details.push_back(kDetail("Firmware Type",   mpk_Info->mb_IsExtended ? "CANable 2.5" : "Legacy"));        
     mi_Details.push_back(kDetail("Supports CAN FD", mpk_Info->mb_SupportsFD  ? "Yes"         : "No"));            
 
-    if (!mpk_Info->mb_IsElmueSoft)
+    if (!mpk_Info->mb_IsExtended)
     {
         mi_Details.push_back(kDetail("CAN Clock", cUtils::Format("%u MHz", mpk_Info->mk_Capability.fclk_can / 1000000)));  
-        return ERR_INVALID_FIRMWARE; // this class requires the new ElmüSoft firmware
+        return ERR_INVALID_FIRMWARE; // this class requires the new CANable 2.5 firmware
     }
 
-    // --------------- Here comes only ElmüSoft firmware ---------------
+    // --------------- Here comes only CANable 2.5 firmware ---------------
 
-    // ELM_ReqGetBoardInfo requires ElmüSoft firmware
-    if ((u32_Error = CtrlTransfer(DIR_In, ELM_ReqGetBoardInfo, mu8_Channel, &mpk_Info->mk_BoardInfo, sizeof(kBoardInfo))))
+    // EXT_ReqGetBoardInfo requires CANable 2.5 firmware
+    if ((u32_Error = CtrlTransfer(DIR_In, EXT_ReqGetBoardInfo, mu8_Channel, &mpk_Info->mk_BoardInfo, sizeof(kBoardInfo))))
         return u32_Error;
 
     // IsBootPinEnabled() cannot be called here because mb_InitDone must be set at the end of this function.
     uint16_t u16_PinStatus;
-    if ((u32_Error = CtrlTransfer(DIR_In, ELM_ReqGetPinStatus, PINID_BOOT0, &u16_PinStatus, sizeof(u16_PinStatus))))
+    if ((u32_Error = CtrlTransfer(DIR_In, EXT_ReqGetPinStatus, PINID_BOOT0, &u16_PinStatus, sizeof(u16_PinStatus))))
         return u32_Error;
 
     mi_Details.push_back(kDetail("Target Board", mpk_Info->mk_BoardInfo.BoardName));
@@ -297,7 +297,7 @@ uint32_t Candlelight::AddHostFilter(bool b_29bit, uint32_t u32_Filter, uint32_t 
     k_Filter.Filter    = u32_Filter;
     k_Filter.Mask      = u32_Mask;
 
-    return CtrlTransfer(DIR_Out, ELM_ReqSetFilter, mu8_Channel, &k_Filter, sizeof(k_Filter));
+    return CtrlTransfer(DIR_Out, EXT_ReqSetFilter, mu8_Channel, &k_Filter, sizeof(k_Filter));
 }
 
 // STEP 5)  (optional)
@@ -329,7 +329,7 @@ uint32_t Candlelight::SetBridgeFilter(uint8_t u8_FilterIndex, uint8_t u8_DestCha
         }
     }
 
-    return CtrlTransfer(DIR_Out, ELM_ReqSetFilter, mu8_Channel, &k_Filter, sizeof(k_Filter));
+    return CtrlTransfer(DIR_Out, EXT_ReqSetFilter, mu8_Channel, &k_Filter, sizeof(k_Filter));
 }
 
 // --------------------------------------------------------------------
@@ -345,9 +345,9 @@ uint32_t Candlelight::Start(eDeviceFlags e_Flags)
     k_Mode.flags = e_Flags;
     k_Mode.mode  = GS_ModeStart;
 
-    k_Mode.flags |= ELM_DevFlagProtocolElmue; // required for this demo!
-    if (mpk_Info->mk_Capability.feature & ELM_DevFlagSendUsbBlobs)
-        k_Mode.flags |= ELM_DevFlagSendUsbBlobs;
+    k_Mode.flags |= EXT_DevFlagProtocolExt; // required for this demo!
+    if (mpk_Info->mk_Capability.feature & EXT_DevFlagSendUsbBlobs)
+        k_Mode.flags |= EXT_DevFlagSendUsbBlobs;
 
     uint32_t u32_Error = CtrlTransfer(DIR_Out, GS_ReqSetDeviceMode, mu8_Channel, &k_Mode, sizeof(k_Mode)); // turn off Tx LED
     if (u32_Error)
@@ -363,10 +363,10 @@ uint32_t Candlelight::Reset()
 {
     mb_Started = false;
 
-    // IMPORTANT: Set flag ELM_DevFlagProtocolElmue always to make sure that the device can send debug messages.
+    // IMPORTANT: Set flag EXT_DevFlagProtocolExt always to make sure that the device can send debug messages.
     // Should there be a legacy device connected, it will ignore all flags sent with GS_ModeReset
     kDeviceMode k_Mode;
-    k_Mode.flags = ELM_DevFlagProtocolElmue;
+    k_Mode.flags = EXT_DevFlagProtocolExt;
     k_Mode.mode  = GS_ModeReset;
     return CtrlTransfer(DIR_Out, GS_ReqSetDeviceMode, mu8_Channel, &k_Mode, sizeof(k_Mode));
 }
@@ -423,7 +423,7 @@ uint32_t Candlelight::SendPacketBlob(kCanPacket* pk_Packets, int s32_Count, int6
     if (s32_Count > CAN_QUEUE_SIZE)
         return ERR_TX_DATA_TOO_LONG;
 
-    if ((mpk_Info->mk_Capability.feature & ELM_DevFlagSendUsbBlobs) == 0)
+    if ((mpk_Info->mk_Capability.feature & EXT_DevFlagSendUsbBlobs) == 0)
     {
         me_LastError = FBK_UnsupportedFeature;
         return ERR_CODE_IN_FEEDBACK;
@@ -550,8 +550,8 @@ uint32_t Candlelight::TxPacketToTxBytes(kCanPacket* pk_Packet, uint8_t* u8_TxBuf
     else if (pk_Packet->mu8_DataLen > 12) pk_Packet->mu8_DataLen = 16;
     else if (pk_Packet->mu8_DataLen >  8) pk_Packet->mu8_DataLen = 12;
 
-    kTxFrameElmue k_TxFrame   = {};
-    k_TxFrame.header.size     = sizeof(kTxFrameElmue) + pk_Packet->mu8_DataLen;
+    kTxFrameExt k_TxFrame   = {};
+    k_TxFrame.header.size     = sizeof(kTxFrameExt) + pk_Packet->mu8_DataLen;
     k_TxFrame.header.msg_type = MSG_TxFrame;
     k_TxFrame.can_id          = u32_ID;
     k_TxFrame.flags           = 0;
@@ -562,7 +562,7 @@ uint32_t Candlelight::TxPacketToTxBytes(kCanPacket* pk_Packet, uint8_t* u8_TxBuf
         return ERR_TX_DATA_TOO_LONG;
 
     // The STM32G431 supports to store a unique 8 bit marker for each sent frame which is returned when the frame has been acknowledged.
-    // The firmware sends the marker back in kTxEchoElmue and we get the sent frame from mk_EchoFrames to display it to the user.
+    // The firmware sends the marker back in kTxEchoExt and we get the sent frame from mk_EchoFrames to display it to the user.
     // 255 markers are far more than enough because the processor has a Tx FIFO for 3 CAN packtes and the firmware can store
     // additionally 64 waiting frames in the queue. When a Tx buffer overflow is reported any further SendPacket() is blocked.
     if (mb_EnableTxEcho)
@@ -575,8 +575,8 @@ uint32_t Candlelight::TxPacketToTxBytes(kCanPacket* pk_Packet, uint8_t* u8_TxBuf
 
     memcpy(&mk_EchoPackets[k_TxFrame.marker], pk_Packet, sizeof(kCanPacket));
 
-    memcpy(u8_TxBuf + *ps32_Offset, &k_TxFrame, sizeof(kTxFrameElmue));
-    *ps32_Offset += sizeof(kTxFrameElmue);
+    memcpy(u8_TxBuf + *ps32_Offset, &k_TxFrame, sizeof(kTxFrameExt));
+    *ps32_Offset += sizeof(kTxFrameExt);
 
     memcpy(u8_TxBuf + *ps32_Offset, pk_Packet->mu8_Data, pk_Packet->mu8_DataLen);
     *ps32_Offset += pk_Packet->mu8_DataLen;
@@ -631,14 +631,14 @@ uint32_t Candlelight::ReceiveData(uint32_t u32_Timeout, kHeader** ppk_Header, in
     mu32_BlobOffset += pk_Header->size;
 
     if (pk_Header->msg_type == MSG_TxEcho)
-        mu8_RxEchoMarker = ((kTxEchoElmue*)pk_Header)->marker;
+        mu8_RxEchoMarker = ((kTxEchoExt*)pk_Header)->marker;
 
     *ppk_Header       = pk_Header;
     *ps64_RxTimestamp = mk_UsbInPacket.ms64_OsTimestamp;
     return NO_ERROR;    
 }
 
-kCanPacket Candlelight::RxFrameToCanPacket(kRxFrameElmue* pk_Frame)
+kCanPacket Candlelight::RxFrameToCanPacket(kRxFrameExt* pk_Frame)
 {
     kCanPacket k_Packet = {};
     k_Packet.mu32_ID    = (pk_Frame->can_id & CAN_MASK_29);
@@ -657,7 +657,7 @@ kCanPacket Candlelight::RxFrameToCanPacket(kRxFrameElmue* pk_Frame)
     return k_Packet;
 }
 
-bool Candlelight::GetTxEchoPacket(kTxEchoElmue* pk_TxEcho, kCanPacket* pk_Paket)
+bool Candlelight::GetTxEchoPacket(kTxEchoExt* pk_TxEcho, kCanPacket* pk_Paket)
 {
     // marker 0 is always invalid
     if (pk_TxEcho->marker == 0)
@@ -668,7 +668,7 @@ bool Candlelight::GetTxEchoPacket(kTxEchoElmue* pk_TxEcho, kCanPacket* pk_Paket)
 }
 
 // Get the content of a debug message from the adapter
-string Candlelight::ConvertStringFrame(kStringElmue* pk_String)
+string Candlelight::ConvertStringFrame(kStringExt* pk_String)
 {
     int s32_StrLen = pk_String->header.size - sizeof(kHeader);
     return string(pk_String->ascii_msg, s32_StrLen);
@@ -694,7 +694,7 @@ uint32_t Candlelight::EnableBusLoadReport(uint8_t u8_Interval)
     if (!mb_InitDone || mu8_Interface == FIRMW_UPDATE_INTERFACE)
         return ERR_OPERATION_INVALID;
 
-    return CtrlTransfer(DIR_Out, ELM_ReqSetBusLoadReport, mu8_Channel, &u8_Interval, sizeof(u8_Interval));
+    return CtrlTransfer(DIR_Out, EXT_ReqSetBusLoadReport, mu8_Channel, &u8_Interval, sizeof(u8_Interval));
 }
 
 // Read the detailed documentation about pin BOOT0 on https://netcult.ch/elmue/CANable%20Firmware%20Update
@@ -708,7 +708,7 @@ uint32_t Candlelight::DisableBootPin()
     kPinStatus k_PinStatus = {};
     k_PinStatus.Operation  = PINOP_Disable;
     k_PinStatus.PinID      = PINID_BOOT0;
-    return CtrlTransfer(DIR_Out, ELM_ReqSetPinStatus, mu8_Channel, &k_PinStatus, sizeof(k_PinStatus));
+    return CtrlTransfer(DIR_Out, EXT_ReqSetPinStatus, mu8_Channel, &k_PinStatus, sizeof(k_PinStatus));
 }
 
 // Read the detailed documentation about pin BOOT0 on https://netcult.ch/elmue/CANable%20Firmware%20Update
@@ -719,7 +719,7 @@ uint32_t Candlelight::IsBootPinEnabled(bool* pb_Enabled)
 
     // The requested pin ID must be transmitted in SETUP.wValue because a USB IN request cannot otherwise transmit parameters to the firmware.
     uint16_t u16_PinStatus;
-    uint32_t u32_Error = CtrlTransfer(DIR_In, ELM_ReqGetPinStatus, PINID_BOOT0, &u16_PinStatus, sizeof(u16_PinStatus));
+    uint32_t u32_Error = CtrlTransfer(DIR_In, EXT_ReqGetPinStatus, PINID_BOOT0, &u16_PinStatus, sizeof(u16_PinStatus));
     if (u32_Error)
         return u32_Error;
 
@@ -740,7 +740,7 @@ uint32_t Candlelight::WriteFlash(uint8_t u8_Segment, uint8_t* u8_Data, uint16_t 
         return ERR_TX_DATA_TOO_LONG;
     
     memcpy(u8_Buffer, u8_Data, u16_DataLen);
-    return CtrlTransfer(DIR_Out, ELM_ReqWriteFlash, u8_Segment, u8_Buffer, u16_DataLen);
+    return CtrlTransfer(DIR_Out, EXT_ReqWriteFlash, u8_Segment, u8_Buffer, u16_DataLen);
 }
 
 // Read user data from the flash memory that was written before with WriteFlash()
@@ -751,7 +751,7 @@ uint32_t Candlelight::ReadFlash(uint8_t u8_Segment, uint8_t* u8_Buffer, uint16_t
     if (!mb_InitDone || mu8_Interface == FIRMW_UPDATE_INTERFACE)
         return ERR_OPERATION_INVALID;
 
-    return CtrlTransfer(DIR_In, ELM_ReqReadFlash, u8_Segment, u8_Buffer, u16_BufSize, pu32_DataRead);
+    return CtrlTransfer(DIR_In, EXT_ReqReadFlash, u8_Segment, u8_Buffer, u16_BufSize, pu32_DataRead);
 }
 
 // --------------------------------------------------------------------
@@ -759,7 +759,7 @@ uint32_t Candlelight::ReadFlash(uint8_t u8_Segment, uint8_t* u8_Buffer, uint16_t
 // Send a SETUP request to the firmware
 // u16_DataSize must be the expected byte count to be received from the firmware or to be sent to the firmware.
 // u8_Request must be eUsbRequest for interface 0 and eDfuRequest for interface 1.
-// This function can obtain the feedback from the ElmüSoft firmware, but works also with legacy firmware.
+// This function can obtain the feedback from the CANable 2.5 firmware, but works also with legacy firmware.
 // ATTENTION: p_Data must be writable, otherwise ERROR_NOACCESS.
 // For IN transfers the received bytes from USB are written into the buffer that is passed in p_Data
 uint32_t Candlelight::CtrlTransfer(eDirection e_Dir, uint8_t u8_Request, uint16_t u16_Value, 
@@ -778,7 +778,7 @@ uint32_t Candlelight::CtrlTransfer(eDirection e_Dir, uint8_t u8_Request, uint16_
     kSetup k_Setup;
     k_Setup.bRequestType = (uint8_t)RECIP_Interface | (uint8_t)e_Type | (uint8_t)e_Dir;
     k_Setup.bRequest     = u8_Request;
-    k_Setup.wValue       = u16_Value;     // Channel / PinID for ELM_ReqGetPinStatus
+    k_Setup.wValue       = u16_Value;     // Channel / PinID for EXT_ReqGetPinStatus
     k_Setup.wIndex       = mu8_Interface; // Destination interface (0,2,3 = Candlelight, 1 = Firmware Update)
     k_Setup.wLength      = u16_DataSize; 
 
@@ -798,7 +798,7 @@ uint32_t Candlelight::CtrlTransfer(eDirection e_Dir, uint8_t u8_Request, uint16_
         uint8_t u8_Feedback; // feedback is a one byte response
 
         k_Setup.bRequestType = (uint8_t)RECIP_Interface | (uint8_t)TYP_Vendor | (uint8_t)DIR_In;
-        k_Setup.bRequest     = ELM_ReqGetLastError;
+        k_Setup.bRequest     = EXT_ReqGetLastError;
         k_Setup.wLength      = sizeof(u8_Feedback);
 
         uint32_t u32_FbkBytes;
@@ -809,7 +809,7 @@ uint32_t Candlelight::CtrlTransfer(eDirection e_Dir, uint8_t u8_Request, uint16_
         // --------- Process Errors ------------
 
         // me_LastError is only valid if u32_FbkErr == NO_ERROR
-        // if a legacy board is connected it will not understand request ELM_ReqGetLastError
+        // if a legacy board is connected it will not understand request EXT_ReqGetLastError
         // --> Endpoint stalled --> u32_FbkErr = ERROR_GEN_FAILURE
         if (u32_FbkErr == NO_ERROR && me_LastError != FBK_Success)
             return ERR_CODE_IN_FEEDBACK;
@@ -819,7 +819,7 @@ uint32_t Candlelight::CtrlTransfer(eDirection e_Dir, uint8_t u8_Request, uint16_
         return u32_CmdErr;
 
     // When reading flash memory the firmware will return less bytes than requested, this is not an error.
-    if (e_Dir == DIR_In && u32_CmdBytes < u16_DataSize && u8_Request != ELM_ReqReadFlash) 
+    if (e_Dir == DIR_In && u32_CmdBytes < u16_DataSize && u8_Request != EXT_ReqReadFlash) 
         return ERR_INVALID_RX_DATA; 
 
     if (pu32_DataRead) *pu32_DataRead = u32_CmdBytes;
@@ -845,9 +845,9 @@ string Candlelight::FormatTimestamp(kHeader* pk_Header, int64_t s64_OsTimestamp)
             switch (pk_Header->msg_type)
             {
                 // These 3 messages send firmware timestamps
-                case MSG_TxEcho:  s64_Stamp = ((kTxEchoElmue*) pk_Header)->timestamp; break;
-                case MSG_RxFrame: s64_Stamp = ((kRxFrameElmue*)pk_Header)->timestamp; break;
-                case MSG_Error:   s64_Stamp = ((kErrorElmue*)  pk_Header)->timestamp; break;
+                case MSG_TxEcho:  s64_Stamp = ((kTxEchoExt*) pk_Header)->timestamp; break;
+                case MSG_RxFrame: s64_Stamp = ((kRxFrameExt*)pk_Header)->timestamp; break;
+                case MSG_Error:   s64_Stamp = ((kErrorExt*)  pk_Header)->timestamp; break;
             }
         }
 
@@ -929,7 +929,7 @@ string Candlelight::FormatCanPacket(kCanPacket* pk_Packet)
 // From the multiple flags that have been defined by previous programmers we check only those which the CANable 2.5 firmware sets.
 // pe_BusStatus returns the current bus status (active, warning, passive, off)
 // pe_Level return the error level (low, ledium, high)
-string Candlelight::FormatCanErrors(kErrorElmue* pk_Error, eErrorBusStatus* pe_BusStatus, eErrorLevel* pe_Level)
+string Candlelight::FormatCanErrors(kErrorExt* pk_Error, eErrorBusStatus* pe_BusStatus, eErrorLevel* pe_Level)
 {
     eErrFlagsCanID e_ID    = (eErrFlagsCanID)pk_Error->err_id;
     eErrFlagsByte1 e_Byte1 = (eErrFlagsByte1)pk_Error->err_data[1];
@@ -1005,7 +1005,7 @@ string Candlelight::FormatLastError(uint32_t u32_Error)
     {
         case ERR_DEVICE_IN_USE:     return "Access denied. Probably the device is already open elsewhere.";
         case ERR_INVALID_DEVICE:    return "The device is not a Candlelight adapter.";
-        case ERR_INVALID_FIRMWARE:  return "This class supports only adapters with the CANable 2.5 firmware from Elm\xC3\xBCSoft."; // UTF8 'ü'
+        case ERR_INVALID_FIRMWARE:  return "This class supports only adapters with the the CANable 2.5 firmware."; // UTF8 'ü'
         case ERR_RX_FIFO_OVERFLOW:  return "USB Rx FIFO overflow. Polling is too slow."; // in the Windows demo app the reason is the slow Windows console.
         case ERR_CORRUPT_IN_DATA:   return "Corrupt USB IN data received.";
         case ERR_UPDATE_FIRMWARE:   return "Please upload the latest firmware to the device.";
@@ -1050,7 +1050,7 @@ string Candlelight::FormatLastError(uint32_t u32_Error)
 // Switch the Candlelight into firmware update mode.
 // This function requires that you have called EnumDevices(Interface = 1) before to get access to interface 1.
 // IMPORTANT:
-// This will ONLY work if the Candlelight has the new CANable 2.5 firmware from ElmüSoft.
+// This will ONLY work if the Candlelight has the CANable 2.5 firmware.
 // ALL legacy Candlelights have a sloppy firmware that does not respond to the Microsoft OS descriptor request for interface 1.
 // The consequence is that Windows cannot install the WinUSB driver for the Firmware Update interface and EnumDevices() will not find the device.
 // ATTENTION:
@@ -1074,7 +1074,7 @@ uint32_t Candlelight::EnterDfuMode()
     {
         // Here k_Status.State is either DfuState_AppIdle or DfuState_AppDetach or DfuState_Error.
 
-        // returning AppDetach has been added by ElmüSoft to the firmware and means that the user must reconnect the USB cable.
+        // returning AppDetach has been Added in CANable 2.5 to the firmware and means that the user must reconnect the USB cable.
         // This happens only if the pin BOOT0 was disabled before calling EnterDfuMode()
         if (k_Status.State == DfuState_AppDetach)
         {

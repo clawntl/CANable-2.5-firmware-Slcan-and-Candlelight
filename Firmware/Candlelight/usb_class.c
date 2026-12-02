@@ -52,7 +52,7 @@
 
 // ----- Globals
 extern eUserFlags            GLB_UserFlags[CHANNEL_COUNT];
-extern bool                  GLB_ProtoElmue;
+extern bool                  GLB_ProtoExt;
 extern USBD_HandleTypeDef    USB_Handle;
 extern PCD_HandleTypeDef     PCD_Handle;
 
@@ -504,7 +504,7 @@ bool USB_IRQ_DFU_Request(USBD_SetupReqTypedef *req)
             // Enter DFU mode with a delay of 300 ms
             // If the pin BOOT0 was disabled the user must reconnect the USB cable to generate a hardware reset.
             // Inform the firmware updater that the device cannot enter DFU mode by returning state DfuSte_AppDetach
-            // Added by ElmüSoft: In case of State = DfuState_Error, eFeedback is sent in StringIdx.
+            // Added in CANable 2.5: In case of State = DfuState_Error, eFeedback is sent in StringIdx.
             eFeedback e_Feedback = dfu_switch_to_bootloader();
             switch (e_Feedback)
             {
@@ -549,7 +549,7 @@ uint8_t USB_IRQ_DataOut(uint8_t epnum)
     buf_class* usb_buf = buf_get_instance(channel);
 
     // Legacy routes all traffic though interface 0
-    if (!GLB_ProtoElmue)
+    if (!GLB_ProtoExt)
         channel = 0;
 
     buf_store_can_frame_blob(channel, usb_buf->from_host_buf);
@@ -652,11 +652,11 @@ bool USB_IRQ_CustomRequest(USBD_SetupReqTypedef *req)
 // ==================================== IN Transfer ==========================================
 
 // This function is called from the main loop only after usb_buf->TxBusy == false.
-// Send frame(s) to the host on IN endpoint, either kHostFrameLegacy or kRxFrameElmue or kBlob
+// Send frame(s) to the host on IN endpoint, either kHostFrameLegacy or kRxFrameExt or kBlob
 void USBD_SendInDataToHost(uint8_t channel, uint8_t* buf, uint16_t len)
 {
     // Legacy protocol routes all CAN channels through interface 0
-    if (!GLB_ProtoElmue)
+    if (!GLB_ProtoExt)
         channel = 0;
 
     buf_class* usb_buf = buf_get_instance(channel);
@@ -677,7 +677,7 @@ uint8_t USB_IRQ_DataIn(uint8_t epnum)
     uint8_t channel = EpToChannel[epnum & 0xF]; // epnum = 0x81 --> channel 0, 0x83 --> 1, 0x85 --> 2
     buf_class* usb_buf = buf_get_instance(channel);
 
-    // This important code was missing in the legacy firmware. (fixed by ElmüSoft)
+    // This important code was missing in the legacy firmware. (fixed in CANable 2.5)
     // After sending exactly 64 bytes a zero length packet (ZLP) must follow.
     // Read "Excellent USB Tutorial.chm" in subfolder "Documentation"
     if (usb_buf->SendZLP)

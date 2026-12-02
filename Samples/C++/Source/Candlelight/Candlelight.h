@@ -76,13 +76,13 @@ public:
     uint32_t   SendPacketBlob(kCanPacket* pk_Packets, int s32_Count, int64_t* ps64_OsTimestamp);
     uint32_t   SendPacket(kCanPacket* pk_CanPacket, int64_t* ps64_OsTimestamp);
     uint32_t   ReceiveData(uint32_t u32_Timeout, kHeader** ppk_Header, int64_t* ps64_RxTimestamp, bool* pb_Blob = NULL);
-    kCanPacket RxFrameToCanPacket(kRxFrameElmue* pk_RxFrame);
-    bool       GetTxEchoPacket   (kTxEchoElmue*  pk_TxEcho, kCanPacket* pk_Paket);
-    string     ConvertStringFrame(kStringElmue*  pk_String);
+    kCanPacket RxFrameToCanPacket(kRxFrameExt* pk_RxFrame);
+    bool       GetTxEchoPacket   (kTxEchoExt*  pk_TxEcho, kCanPacket* pk_Paket);
+    string     ConvertStringFrame(kStringExt*  pk_String);
     // ------------------------------------
     string     FormatCanPacket(kCanPacket* pk_Packet);
     string     FormatTimestamp(kHeader* pk_Header, int64_t s64_OsTimestamp);
-    string     FormatCanErrors(kErrorElmue*   pk_Error, eErrorBusStatus* pe_BusStatus, eErrorLevel* pe_Level);
+    string     FormatCanErrors(kErrorExt*   pk_Error, eErrorBusStatus* pe_BusStatus, eErrorLevel* pe_Level);
     string     FormatLastError(uint32_t u32_Error);
     // ------------------------------------
     uint32_t   Identify(bool b_Blink);

@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyTitle("Canable 2.5 Demo")]
 [assembly: AssemblyDescription("")]
 [assembly: AssemblyConfiguration("")]
-[assembly: AssemblyCompany("Elmüsoft")]
+[assembly: AssemblyCompany("")]
 [assembly: AssemblyProduct("Canable 2.5 Demo")]
 [assembly: AssemblyCopyright("Copyright © Elmüsoft 2025")]
 [assembly: AssemblyTrademark("")]

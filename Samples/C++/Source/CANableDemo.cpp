@@ -101,7 +101,7 @@ int main(int argc, char* argv[])
 
     // Increase console buffer for 3000 lines output with 300 chars per line
     // Set console window to 120 chars in 60 lines
-    OsLibrary::SetUpConsole(300, 3000, 120, 60, "Elm\xC3\xBCSoft Candlelight C++ Demo"); // UTF8 'ü'
+    OsLibrary::SetUpConsole(300, 3000, 120, 60, "CANable 2.5 Candlelight C++ Demo"); // UTF8 'ü'
     
     // only needed for Linux
     OsLibrary::SwitchTerminalToNonCanonical();
@@ -113,7 +113,7 @@ int main(int argc, char* argv[])
     // Print Header
     OsLibrary::ClearConsole();
     OsLibrary::PrintConsole(YELLOW, "=============================================================================\n");
-    OsLibrary::PrintConsole(YELLOW, "               CANable 2.5 Candlelight C++ Demo by Elm\xC3\xBCSoft \n"); // UTF8 'ü'
+    OsLibrary::PrintConsole(YELLOW, "               CANable 2.5 Candlelight C++ Demo \n"); // UTF8 'ü'
     OsLibrary::PrintConsole(YELLOW, "                            ");
     switch (ge_RunDemo)
     {
@@ -332,7 +332,7 @@ void LoadSlowTxPackets(bool b_Init)
         // IMPORTANT: Each connected USB adapter must use it's own ID, otherwise CAN errors when sending!
         gk_TxPackets[0].mu32_ID     = 0x7E0 + gs32_DeviceIndex; 
         gk_TxPackets[0].mu8_DataLen = 8;
-        memcpy(gk_TxPackets[0].mu8_Data, "ElmuSoft", 8);
+        memcpy(gk_TxPackets[0].mu8_Data, "CAN-Demo", 8);
 
         gk_TxPackets[1].mu32_ID     = gk_TxPackets[0].mu32_ID;
         gk_TxPackets[1].mu8_DataLen = 8;
@@ -500,7 +500,7 @@ bool ReceiveAndDisplayPackets()
         {
             case MSG_RxFrame:
             {
-                kCanPacket k_RxPacket = gi_Candle.RxFrameToCanPacket((kRxFrameElmue*)pk_Header);
+                kCanPacket k_RxPacket = gi_Candle.RxFrameToCanPacket((kRxFrameExt*)pk_Header);
                 OsLibrary::PrintConsole(WHITE, " Recv");
                 OsLibrary::PrintConsole(CYAN,  " %s", gi_Candle.FormatCanPacket(&k_RxPacket).c_str());
                 break;
@@ -509,7 +509,7 @@ bool ReceiveAndDisplayPackets()
             {
                 OsLibrary::PrintConsole(WHITE, " Echo");
                 kCanPacket k_EchoPacket;
-                if (!gi_Candle.GetTxEchoPacket((kTxEchoElmue*)pk_Header, &k_EchoPacket))
+                if (!gi_Candle.GetTxEchoPacket((kTxEchoExt*)pk_Header, &k_EchoPacket))
                     OsLibrary::PrintConsole(RED,   " Invalid echo marker received");
                 else
                     OsLibrary::PrintConsole(GREEN, " %s", gi_Candle.FormatCanPacket(&k_EchoPacket).c_str());
@@ -519,7 +519,7 @@ bool ReceiveAndDisplayPackets()
             {
                 eErrorBusStatus e_BusStatus;
                 eErrorLevel     e_ErrLevel;
-                string s_Error = gi_Candle.FormatCanErrors((kErrorElmue*)pk_Header, &e_BusStatus, &e_ErrLevel);
+                string s_Error = gi_Candle.FormatCanErrors((kErrorExt*)pk_Header, &e_BusStatus, &e_ErrLevel);
                 uint16_t u16_Color = GREY;
                 if (e_ErrLevel == LEVEL_Medium) u16_Color = YELLOW;
                 if (e_ErrLevel == LEVEL_High)   u16_Color = RED;
@@ -529,14 +529,14 @@ bool ReceiveAndDisplayPackets()
             }
             case MSG_String:
             {
-                kStringElmue* pk_String = (kStringElmue*)pk_Header;
+                kStringExt* pk_String = (kStringExt*)pk_Header;
                 OsLibrary::PrintConsole(WHITE, " Debg");
                 OsLibrary::PrintConsole(GREY,  " %s", gi_Candle.ConvertStringFrame(pk_String).c_str());
                 break;
             }
             case MSG_Busload:
             {
-                kBusloadElmue* pk_Busload = (kBusloadElmue*)pk_Header;
+                kBusloadExt* pk_Busload = (kBusloadExt*)pk_Header;
                 OsLibrary::PrintConsole(WHITE, " Load");
                 OsLibrary::PrintConsole(GREY,  " Busload: %u%%", pk_Busload->bus_load);
                 break;
@@ -631,7 +631,7 @@ bool OpenDevice()
     {
         OsLibrary::PrintConsole(RED, "\nNo Candlelight device connected or in wrong operatiom mode or driver not installed correctly.\n"
                                      "Legacy Candlelight firmware has bugs that prevent the correct driver installation.\n"
-                                     "Make sure you have the new CANable 2.5 firmware from Elm\xC3\xBCSoft.\n"); // UTF8 'ü'
+                                     "Make sure you have the CANable 2.5 firmware.\n"); // UTF8 'ü'
         return false;
     }
 

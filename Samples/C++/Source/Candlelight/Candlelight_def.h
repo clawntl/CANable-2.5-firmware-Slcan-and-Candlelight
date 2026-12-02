@@ -33,22 +33,22 @@ typedef enum // transferred as 8 bit
     GS_ReqGetTermination,      // eTermination: get status of 120 Ohm termination resistor (if supported by the board)
     GS_ReqGetErrorState,       // kErrorState: the host can poll for bus errors (deprecated)
 
-    // ----------- ELM commands added by ElmüSoft -----------
-    ELM_ReqFIRST        = 20,  // First request that requires ElmüSoft protocol to be enabled
-    ELM_ReqGetBoardInfo = 20,  // kBoardInfo: get name about target board and processor
-    ELM_ReqSetFilter,          // kFilter: set up to 8 acceptance mask filters
-    ELM_ReqGetLastError,       // uint8_t: get the eFeedback error of the last SETUP request. This works also in legacy mode!
-    ELM_ReqSetBusLoadReport,   // uint8_t: enable busload report in percent to be sent in a user defined interval
-    ELM_ReqSetPinStatus,       // kPinStatus: set, reset, enable, disable,... processor pins
-    ELM_ReqGetPinStatus,       // Receive: SETUP.wValue = ePinID, Send: ePinStatus in 2 data bytes
-    ELM_ReqReadFlash,          // Read  user data from a segment in flash memory
-    ELM_ReqWriteFlash,         // Write user data to   a segment in flash memory
+    // ----------- Extended commands (CANable 2.5) -----------
+    EXT_ReqFIRST        = 20,  // First request that requires extended protocol to be enabled
+    EXT_ReqGetBoardInfo = 20,  // kBoardInfo: get name about target board and processor
+    EXT_ReqSetFilter,          // kFilter: set up to 8 acceptance mask filters
+    EXT_ReqGetLastError,       // uint8_t: get the eFeedback error of the last SETUP request. This works also in legacy mode!
+    EXT_ReqSetBusLoadReport,   // uint8_t: enable busload report in percent to be sent in a user defined interval
+    EXT_ReqSetPinStatus,       // kPinStatus: set, reset, enable, disable,... processor pins
+    EXT_ReqGetPinStatus,       // Receive: SETUP.wValue = ePinID, Send: ePinStatus in 2 data bytes
+    EXT_ReqReadFlash,          // Read  user data from a segment in flash memory
+    EXT_ReqWriteFlash,         // Write user data to   a segment in flash memory
 } eUsbRequest;
 
 // These flags are used to enable/disable a mode with GS_ReqSetDeviceMode 
 // and the same flags are returned as capability with commands GS_ReqGetCapabilities and GS_ReqGetCapabilitiesFD
 // Prefix GS_xxx  = legacy flags from Geschwister Schneider
-// Prefix ELM_xxx = new CANable 2.5 flags added by ElmüSoft
+// Prefix EXT_xxx = new CANable 2.5 flags Added in CANable 2.5
 // Prefix MKB_xxx = flags added by Marc Kleine Budde to legacy firmware
 typedef enum // transferred as 32 bit 
 {
@@ -111,24 +111,24 @@ typedef enum // transferred as 32 bit
     // This firmware sends error reports as soon as a CAN error appears. Polling the error state is not required.
     GS_DevFlagGetErrorState           = 0x02000, // bit 13
 
-    // Switch to the new extended ElmüSoft CANable 2.5 protocol (use kHostFrameElmue instead of kHostFrameLegacy)  
-    // ATTENTION: This flag enables the ElmüSoft protocol for ALL channels and it stays enabled until all channels have been closed!
+    // Switch to the extended CANable 2.5 protocol (use kHostFrameExt instead of kHostFrameLegacy)  
+    // ATTENTION: This flag enables the extended protocol for ALL channels and it stays enabled until all channels have been closed!
     // This flag also enables debug reports (USR_DebugReport).
-    // In the Capabilities this flag means that all the ELM_ReqXXX commands are supported.
-    ELM_DevFlagProtocolElmue          = 0x04000, // bit 14
+    // In the Capabilities this flag means that all the EXT_ReqXXX commands are supported.
+    EXT_DevFlagProtocolExt          = 0x04000, // bit 14
   
-    // This flag has been replaced with ELM_DevFlagSendUsbBlobs in firmware version 29.may.2026 
+    // This flag has been replaced with EXT_DevFlagSendUsbBlobs in firmware version 29.may.2026 
     // Now you can decide on a per packet basis if you want to receive an echo marker back or not.
-    // Now you can send kTxFrameElmue.marker = 0 if you don't want to receive a Tx echo. 
+    // Now you can send kTxFrameExt.marker = 0 if you don't want to receive a Tx echo. 
     // Now Tx markers are only valid from 0x01 to 0xFF.
-//  ELM_DevFlagDisableTxEcho          = 0x08000, // bit 15
+//  EXT_DevFlagDisableTxEcho          = 0x08000, // bit 15
     
     // IN:  If there are multiple CAN Rx packets waiting in the FIFO buffer -> optimize USB transfer by sendig them together in a blob.
     // OUT: The host can always send multiple CAN Tx frames with kBlob and MSG_TxBlob even without setting this flag.
-    ELM_DevFlagSendUsbBlobs           = 0x08000, // bit 15
+    EXT_DevFlagSendUsbBlobs           = 0x08000, // bit 15
        
     // Legacy hardware filters supported. Not implemented here.
-    // ELM_DevFlagProtocolElmue includes support for HW filters since the very first version.
+    // EXT_DevFlagProtocolExt includes support for HW filters since the very first version.
     // No additional flag is required to indicate this feature.
     // Marc Kleine Budde uses a completely incompatible struct to transmit the filter settings.
 //  MKB_DevFlagFilter                 = 0x10000, // bit 16
@@ -170,7 +170,7 @@ typedef enum // sent as 4 bit
 // These flags are reset after sending them once to the host
 // They are set again if the error is still present
 // Slcan sends this in the error report "EXXXXXXXX\r"
-// Candlelight sends this in a special error packet with a flag (legacy: CAN_ID_Error, ElmüSoft: MSG_Error)
+// Candlelight sends this in a special error packet with a flag (legacy: CAN_ID_Error, extended: MSG_Error)
 typedef enum // sent as 8 bit 
 {
     APP_NoError         = 0x00, // no error
@@ -293,7 +293,7 @@ typedef struct
 // =========================== ERROR REPORT =============================
 
 // The majority of the following errors are not supported by the STM32 processors.
-// ElmüSoft error status has been inserted in data byte 5 which was always zero before.
+// The CANable 2.5 error status has been inserted in data byte 5 which was always zero before.
 
 // The errors are sent in the CAN ID and in the data bytes of a special error frame.
 // CanID   = eErrFlagsCanID
@@ -302,7 +302,7 @@ typedef struct
 // data[2] = eErrFlagsByte2
 // data[3] = eErrFlagsByte3
 // data[4] = eErrFlagsByte4_Hi + eErrFlagsByte4_Lo
-// data[5] = ElmüSoft has added missing error flags here: eErrorAppFlags (see settings.h)
+// data[5] = CANable 2.5 adds the missing error flags here: eErrorAppFlags (see settings.h)
 // data[6] = Tx Error count
 // data[7] = Rx Error count
 
@@ -319,14 +319,14 @@ typedef enum // transferred as 32 bit
     ERID_Bus_is_off           = 0x0040,   // bus off 
     ERID_Bus_error            = 0x0080,   // bus error
     ERID_Controller_restarted = 0x0100,   // controller restarted
-    ERID_CRC_Error            = 0x0200,   // added by ElmüSoft
+    ERID_CRC_Error            = 0x0200,   // Added in CANable 2.5
 } eErrFlagsCanID;
 
 // Bus Status
 typedef enum // transferred as 8 bit 
 {
-    ER1_Rx_Buffer_Overflow         = 0x01, // RX buffer overflow (only for legacy, ElmüSoft sends eErrorAppFlags)
-    ER1_Tx_Buffer_Overflow         = 0x02, // TX buffer overflow (only for legacy, ElmüSoft sends eErrorAppFlags)
+    ER1_Rx_Buffer_Overflow         = 0x01, // RX buffer overflow (only for legacy, extended protocol sends eErrorAppFlags)
+    ER1_Tx_Buffer_Overflow         = 0x02, // TX buffer overflow (only for legacy, extended protocol sends eErrorAppFlags)
     ER1_Rx_Errors_at_warning_level = 0x04, // reached warning level at > 96 RX errors
     ER1_Tx_Errors_at_warning_level = 0x08, // reached warning level at > 96 TX errors
     ER1_Rx_Passive_status_reached  = 0x10, // reached error passive status RX at > 128 errors
@@ -472,11 +472,11 @@ typedef struct  // Legacy (size = 80 byte)
 #pragma pack(pop)
 
 // ###############################################################################
-//     New ElmüSoft CANable 2.5 Protocol (optimnized for max USB throughput)
+//     the extended CANable 2.5 protocol (optimnized for max USB throughput)
 // ###############################################################################
 
 // Geschwister Schneider have designed the above structs which have later been adapted on Github to support CAN FD.
-// There are several design errors in the legacy Candlelight protocol that have been fixed in the new ElmüSoft protocol.
+// There are several design errors in the legacy Candlelight protocol that have been fixed in the extended protocol.
 // These errors reduce the possible USB data throughput unneccessarily.
 // We have only a Full Speed USB interface (12 MBit) and want to transfer as much as possible CAN data which may come with 10 Mbaud.
 // In case of a multi-channel adapter USB must transfer data of multiple CAN channels.
@@ -493,12 +493,12 @@ typedef struct  // Legacy (size = 80 byte)
 //
 // However, the legacy GS protocol with all it's design errors is still implemented here for backward compatibility with Linux.
 //
-// The new ElmüSoft protocol:
+// The extended protocol:
 // --------------------------
-// You have to set ELM_DevFlagProtocolElmue to enable the new CANable 2.5 protocol which significantly optimizes USB transfer.
-// If you additionally set ELM_DevFlagSendUsbBlobs the USB transfer speed will be optimized to the maximum that is possible.
+// You have to set EXT_DevFlagProtocolExt to enable the new CANable 2.5 protocol which significantly optimizes USB transfer.
+// If you additionally set EXT_DevFlagSendUsbBlobs the USB transfer speed will be optimized to the maximum that is possible.
 // The new firmware enables double buffering for USB OUT endpoints for the highest transfer that the hardware allows.
-// The new ElmüSoft protocol can also send string messages and calculates the bus load and has a lots of bugfixes.
+// The extended protocol can also send string messages and calculates the bus load and has a lots of bugfixes.
 // See folder "Samples/C++" for a sample code how to generate precise timestamps using the performance counter in the CPU.
 // A new error reporting has been implemented that sends bus errors (passive, bus off, error counters) in an efficient way to the host.
 // For more details see https://netcult.ch/elmue/CANable Firmware Update
@@ -519,7 +519,7 @@ typedef enum // 32 bit
     BRD_LIN_Bus        = 0x00000004, // the board has at least one LIN bus channel
 } eBoardFlags;
 
-// ELM_ReqGetBoardInfo
+// EXT_ReqGetBoardInfo
 // McuDeviceId comes from HAL_GetDEVID() which returns a unique identifier (DBG_IDCODE) for each processor family.
 // The STM32G0xx serie uses 0x460, 0x465, 0x476, 0x477 and STM32G4xx uses 0x468, 0x469, 0x479.
 typedef struct 
@@ -533,7 +533,7 @@ typedef struct
 
 // -----------------------------------------
 
-// ELM_ReqSetFilter
+// EXT_ReqSetFilter
 typedef enum // 8 bit
 {
     FIL_HostClear = 0,    // remove all host filters (adapter must be closed)
@@ -550,7 +550,7 @@ typedef enum // 8 bit
 //  FIL_xxxx             // future expansions are easily possible
 } eFilterOperation;
 
-// ELM_ReqSetFilter
+// EXT_ReqSetFilter
 typedef struct
 {
     // all filters:
@@ -579,7 +579,7 @@ typedef enum // 16 bit
 //  PINOP_xxxx          // future expansions are easily possible
 } ePinOperation;
 
-// This enum is limited to 16 bit because it must be transmitted in SETUP.wValue with ELM_ReqGetPinStatus (65535 possible pins).
+// This enum is limited to 16 bit because it must be transmitted in SETUP.wValue with EXT_ReqGetPinStatus (65535 possible pins).
 // In the future pins can be added here that the user can control. Some boards have jumpers where processor pins are connected.
 // But it would be completely wrong to allow the user to set *ANY* pin here like Pin 15 of GPIO port B.
 // Many pins have special functions and changing them may result in a crash.
@@ -594,7 +594,7 @@ typedef enum // 16 bit
 //  PINID_xxxx          // future expansions are easily possible
 } ePinID;
 
-// ELM_ReqSetPinStatus
+// EXT_ReqSetPinStatus
 typedef struct
 {
     uint16_t  Operation; // ePinOperation
@@ -605,7 +605,7 @@ typedef struct
 
 // -------------------
 
-// ELM_ReqGetPinStatus (bit flags)
+// EXT_ReqGetPinStatus (bit flags)
 // The USB protocol does not allow to receive OUT data bytes from the host and return in the same SETUP request IN data bytes to the host.
 // So we cannot receive the desired pin ID from the host and return the pin status in the data bytes.
 // Therefore this command must receive the requested Pin ID in the SETUP packet in wValue (16 bit).
@@ -622,24 +622,24 @@ typedef enum // 16 bit
 typedef enum // 8 bit
 {
     // received from host
-    MSG_TxFrame = 10, // 0x0A the message contains a CAN frame to be sent to CAN bus (kTxFrameElmue)
+    MSG_TxFrame = 10, // 0x0A the message contains a CAN frame to be sent to CAN bus (kTxFrameExt)
     // sent to host
     MSG_TxEcho,       // 0x0B the message contains the echo marker of a Tx CAN frame (only sent if Tx marker > 0)
-    MSG_RxFrame,      // 0x0C the message contains a received CAN frame from CAN bus (kRxFrameElmue)
-    MSG_Error,        // 0x0D the message contains multiple error flags (kErrorElmue, same format as legacy protocol, see buf_store_error())
-    MSG_String,       // 0x0E the message contains an ASCII string to be displayed to the user (kStringElmue)
-    MSG_Busload,      // 0x0F the message contains one byte which is the bus load in percent (kBusloadElmue)
-    MSG_TxBlob,       // 0x10 the message contains a blob (kBlob) with multiple kTxFrameElmue
-    MSG_RxBlob,       // 0x11 the message contains a blob (kBlob) with multiple kRxFrameElmue
+    MSG_RxFrame,      // 0x0C the message contains a received CAN frame from CAN bus (kRxFrameExt)
+    MSG_Error,        // 0x0D the message contains multiple error flags (kErrorExt, same format as legacy protocol, see buf_store_error())
+    MSG_String,       // 0x0E the message contains an ASCII string to be displayed to the user (kStringExt)
+    MSG_Busload,      // 0x0F the message contains one byte which is the bus load in percent (kBusloadExt)
+    MSG_TxBlob,       // 0x10 the message contains a blob (kBlob) with multiple kTxFrameExt
+    MSG_RxBlob,       // 0x11 the message contains a blob (kBlob) with multiple kRxFrameExt
 //  MSG_xxxx          // future expansions are easily possible
 } eMessageType;
 
 // Multiple CAN frames can be transferred in one blob (binary large object) to reduce the overhead of USB tokens and USB handshake.
-// This requires the flag ELM_DevFlagSendUsbBlobs to be set when opening the channel.
+// This requires the flag EXT_DevFlagSendUsbBlobs to be set when opening the channel.
 // The maximum size of the entire blob are MAX_BLOB_SIZE bytes.
 typedef struct 
 {
-    uint8_t  frame_count; // the count of kTxFrameElmue or kRxFrameElmue that follow after this header
+    uint8_t  frame_count; // the count of kTxFrameExt or kRxFrameExt that follow after this header
     uint8_t  msg_type;    // eMessageType = MSG_TxBlob or MSG_RxBlob
 } __packed __aligned(1) kBlob;
 
@@ -652,7 +652,7 @@ typedef struct
 } __packed __aligned(1) kHeader;
 
 // this struct is received on the OUT endpoint from the host
-// A DLC byte is not required. The count of transferred data bytes is calculated as: header.size - sizeof(kTxFrameElmue)
+// A DLC byte is not required. The count of transferred data bytes is calculated as: header.size - sizeof(kTxFrameExt)
 // For remote frames the host can write the DLC value into the first data byte, otherwise DLC = 0 is sent.
 // see buf_process_can_bus()
 typedef struct 
@@ -661,10 +661,10 @@ typedef struct
     uint8_t  flags;       // eFrameFlags    
     uint32_t can_id;      // CAN ID + eCanIdFlags
     uint8_t  marker;      // one-byte marker that is sent back to the host with MSG_TxEcho when the packet has been ACKnowledged    
-} __packed __aligned(1) kTxFrameElmue;
+} __packed __aligned(1) kTxFrameExt;
 
 // this struct is transmitted on the IN endpoint to the host
-// A DLC byte is not required. The count of transferred data bytes is calculated as: header.size - sizeof(kRxFrameElmue)
+// A DLC byte is not required. The count of transferred data bytes is calculated as: header.size - sizeof(kRxFrameExt)
 // For remote frames the DLC from the Rx packet is transmitted in the first data byte to the host.
 // if timestamps are not used subtract 4 additional bytes
 // see buf_store_rx_packet()
@@ -674,15 +674,15 @@ typedef struct
     uint8_t  flags;       // eFrameFlags    
     uint32_t can_id;      // CAN ID + eCanIdFlags
     uint32_t timestamp;   // timestamp with 1 µs precision, only sent to host if GS_DevFlagTimestamp has been set, roll over detection required!
-} __packed __aligned(1) kRxFrameElmue;
+} __packed __aligned(1) kRxFrameExt;
 
 // see buf_store_tx_echo()
 typedef struct 
 {
     kHeader  header;      // msg_type = MSG_TxEcho
-    uint8_t  marker;      // the same marker that was sent in kTxFrameElmue sent back to the host when the packet was ACKnowledged on CAN bus.
+    uint8_t  marker;      // the same marker that was sent in kTxFrameExt sent back to the host when the packet was ACKnowledged on CAN bus.
     uint32_t timestamp;   // timestamp with 1 µs precision, only sent to host if GS_DevFlagTimestamp has been set, roll over detection required!
-} __packed __aligned(1) kTxEchoElmue;
+} __packed __aligned(1) kTxEchoExt;
 
 // see buf_store_error()
 typedef struct 
@@ -691,32 +691,32 @@ typedef struct
     uint32_t err_id;      // eErrFlagsCanID
     uint8_t  err_data[8]; // several error flags and error counters
     uint32_t timestamp;   // timestamp with 1 µs precision, only sent to host if GS_DevFlagTimestamp has been set, roll over detection required!
-} __packed __aligned(1) kErrorElmue;
+} __packed __aligned(1) kErrorExt;
 
 // see control_send_debug_mesg()
 typedef struct 
 {
     kHeader  header;       // msg_type = MSG_String
     char     ascii_msg[0]; // string data
-} __packed __aligned(1) kStringElmue;
+} __packed __aligned(1) kStringExt;
 
 // see control_report_busload()
 typedef struct 
 {
     kHeader  header;      // msg_type = MSG_Busload
     uint8_t  bus_load;    // current bus load in percent
-} __packed __aligned(1) kBusloadElmue;
+} __packed __aligned(1) kBusloadExt;
 
 // these frames are sent to the host over USB
 typedef union 
 {
     kHostFrameLegacy Legacy;
     kHeader          Header;
-    kRxFrameElmue    RxFrame;
-    kTxEchoElmue     Echo;
-    kErrorElmue      Error;
-    kStringElmue     String;
-    kBusloadElmue    BusLoad;
+    kRxFrameExt    RxFrame;
+    kTxEchoExt     Echo;
+    kErrorExt      Error;
+    kStringExt     String;
+    kBusloadExt    BusLoad;
 } kHostFrameUnion;
 
 #pragma pack(pop)

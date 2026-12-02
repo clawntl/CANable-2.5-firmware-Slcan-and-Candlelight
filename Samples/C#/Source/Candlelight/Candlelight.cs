@@ -77,7 +77,7 @@ public class Candlelight : IDisposable
 	    SetTermination,    // UInt32 (eTermination)     
 	    GetTermination,    // UInt32 (eTermination)     
 	    GetState,          // not implemented (eCanState ?)
-        // ------- ElmüSoft -------
+        // ------- extended protocol -------
         GetBoardInfo = 20, // kBoardInfo: get name about target board and processor
         SetFilter,         // kFilter: set up to 8 acceptance mask filters
         GetLastError,      // Byte: get the eFeedback error of the last SETUP request. This works also in legacy mode!
@@ -112,8 +112,8 @@ public class Candlelight : IDisposable
         Termination         = 0x00800, // termination resistor can be switched on/off by software
         BerrReporting       = 0x01000, // not implemented
         GetState            = 0x02000, // not implemented
-        // ------- ElmüSoft -------
-        ProtocolElmue       = 0x04000, // ElmüSoft protocol
+        // ------- extended protocol -------
+        ProtocolExt       = 0x04000, // extended protocol
         SendUsbBlobs        = 0x08000, // send blobs over USB
         LegacyFilters       = 0x10000, // not implemented
     }
@@ -167,7 +167,7 @@ public class Candlelight : IDisposable
         Bus_Off              = 0x0040,   // bus off  (treated separately)
         Bus_Error            = 0x0080,   // bus error
         Controller_restarted = 0x0100,   // controller restarted 
-        CRC_Error            = 0x0200,   // CRC error (added by ElmüSoft)
+        CRC_Error            = 0x0200,   // CRC error (added in CANable 2.5)
         MASK_Display         = 0xFFFF & ~(Tx_Timeout | Bus_Off | Controller_problem | Protocol_violation | Transceiver_error),
         // ---------------------------
         // ErrorFlag            = 0x20000000 (legacy only)
@@ -255,7 +255,7 @@ public class Candlelight : IDisposable
 
     #endregion
 
-    #region enums ElmüSoft protocol
+    #region enums extended protocol
 
     // Detail information about the adapter / firmware
     // added in firmware from february 2026
@@ -311,7 +311,7 @@ public class Candlelight : IDisposable
         Enable,       // Enable  pin
     } 
 
-    // This enum is limited to 16 bit because it must be transmitted in SETUP.wValue with ELM_ReqGetPinStatus (65535 possible pins).
+    // This enum is limited to 16 bit because it must be transmitted in SETUP.wValue with EXT_ReqGetPinStatus (65535 possible pins).
     // In the future pins can be added here that the user can control. Some boards have jumpers where processor pins are connected.
     // Currently only disabling pin BOOT0 is implemented.
     enum ePinID : ushort
@@ -336,8 +336,8 @@ public class Candlelight : IDisposable
         Error,        // the message contains multiple error flags (same format as legacy protocol, see buf_store_error())
         String,       // the message contains an ASCII string to be displayed to the user
         Busload,      // the message contains one byte which is the bus load in percent
-        TxBlob,       // the message contains a blob (cBlob) with multiple cTxFrameElmue
-        RxBlob,       // the message contains a blob (cBlob) with multiple cRxFrameElmue
+        TxBlob,       // the message contains a blob (cBlob) with multiple cTxFrameExt
+        RxBlob,       // the message contains a blob (cBlob) with multiple cRxFrameExt
     } 
 
     // If any of these flags is set, both LED's (Rx + Tx) are permanently ON
@@ -467,7 +467,7 @@ public class Candlelight : IDisposable
 
     #endregion
 
-    #region structs ElmüSoft protocol
+    #region structs extended protocol
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
     public struct kBoardInfo
@@ -517,7 +517,7 @@ public class Candlelight : IDisposable
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
     class cBlob
     {
-        public Byte         mu8_FrameCount; // the count of cTxFrameElmue or cRxFrameElmue that follow after this header
+        public Byte         mu8_FrameCount; // the count of cTxFrameExt or cRxFrameExt that follow after this header
         public eMessageType me_MesgType;    // eMessageType.TxBlob or eMessageType.RxBlob
     }
 
@@ -538,10 +538,10 @@ public class Candlelight : IDisposable
     }
 
     // this struct is received on endpoint 02 (OUT) from the host
-    // A DLC byte is not required. The count of transferred data bytes is calculated as: size - sizeof(kTxFrameElmue)
+    // A DLC byte is not required. The count of transferred data bytes is calculated as: size - sizeof(kTxFrameExt)
     // For remote frames the host can write the DLC value into the first data byte, otherwise DLC = 0 is sent.
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
-    private class cTxFrameElmue : cHeader
+    private class cTxFrameExt : cHeader
     {
         public eFrameFlags  me_Flags;    // eFrameFlags    
         public UInt32       mu32_CanID;  // CAN ID + eCanIdFlags or error flags
@@ -558,7 +558,7 @@ public class Candlelight : IDisposable
             return (int)Marshal.OffsetOf(GetType(), "mu8_Data");
         }
 
-        public cTxFrameElmue(CanPacket i_Packet)
+        public cTxFrameExt(CanPacket i_Packet)
         {
             mu8_Size    = (Byte)(GetMinSize(false) + i_Packet.mi_Data.Count);
             me_MesgType = eMessageType.TxFrame;
@@ -574,11 +574,11 @@ public class Candlelight : IDisposable
     }
 
     // this struct is transmitted on endpoint 81 (IN) to the host
-    // A DLC byte is not required. The count of transferred data bytes is calculated as: size - sizeof(kRxFrameElmue)
+    // A DLC byte is not required. The count of transferred data bytes is calculated as: size - sizeof(kRxFrameExt)
     // For remote frames the DLC from the Rx packet is transmitted in the first data byte to the host.
     // if timestamps are not used subtract 4 additional bytes
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
-    public class cRxFrameElmue : cHeader
+    public class cRxFrameExt : cHeader
     {
         public eFrameFlags  me_Flags;       // eFrameFlags    
         public UInt32       mu32_CanID;     // CAN ID + eCanIdFlags or error flags
@@ -608,9 +608,9 @@ public class Candlelight : IDisposable
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
-    public class cTxEchoElmue : cHeader
+    public class cTxEchoExt : cHeader
     {
-        public Byte    mu8_Marker;     // the same marker that was sent in kTxFrameElmue sent back to the host when the packet was ACKnowledged on CAN bus.
+        public Byte    mu8_Marker;     // the same marker that was sent in kTxFrameExt sent back to the host when the packet was ACKnowledged on CAN bus.
         // ----- variable start ------
         public UInt32  mu32_Timestamp; // only sent to host if GS_DevFlagTimestamp has been set
 
@@ -627,7 +627,7 @@ public class Candlelight : IDisposable
     };
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
-    public class cErrorElmue : cHeader
+    public class cErrorExt : cHeader
     {
         public  eErrFlagsCanID  me_ErrID; 
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 8)]
@@ -648,7 +648,7 @@ public class Candlelight : IDisposable
     };
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
-    public class cStringElmue : cHeader
+    public class cStringExt : cHeader
     {
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 200)]
         // ----- variable start ------
@@ -673,7 +673,7 @@ public class Candlelight : IDisposable
     };
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
-    public class cBusloadElmue : cHeader
+    public class cBusloadExt : cHeader
     {
         public Byte mu8_BusLoad;  // current bus load in percent
         // ----- variable start ------
@@ -758,7 +758,7 @@ public class Candlelight : IDisposable
         public Byte                 mu8_EndpointOUT;
         public UInt16               mu16_MaxPackSizeIN;
         public UInt16               mu16_MaxPackSizeOUT;
-        public bool                 mb_IsElmueSoft;
+        public bool                 mb_IsExtended;
         public bool                 mb_SupportsFD;
         public Byte                 mu8_Channel;
         public kDeviceDescriptor    mk_DeviceDescr;
@@ -1042,14 +1042,14 @@ public class Candlelight : IDisposable
 
         // Reset() should always be the first command.
         // The device may still be open --> close it, which resets all variables in the firmware.
-        // And the CANable 2.5 firmware allows to set ELM_DevFlagProtocolElmue which enables debug messages at the very beginnning.
+        // And the CANable 2.5 firmware allows to set EXT_DevFlagProtocolExt which enables debug messages at the very beginnning.
         Reset();
 
         // ------------------ Legacy ------------------
 
         mk_Info.mk_Capability = CtrlTransfer<kCapabilityClassic>((Byte)eUsbRequest.GetCapability, eDirection.In, mu8_Channel); 
 
-        mk_Info.mb_IsElmueSoft =  (mk_Info.mk_Capability.me_Feature & eDeviceFlags.ProtocolElmue) > 0;
+        mk_Info.mb_IsExtended =  (mk_Info.mk_Capability.me_Feature & eDeviceFlags.ProtocolExt) > 0;
         mk_Info.mb_SupportsFD  = ((mk_Info.mk_Capability.me_Feature & eDeviceFlags.CanFD)         > 0 && 
                                   (mk_Info.mk_Capability.me_Feature & eDeviceFlags.BitTimingFD)   > 0);
 
@@ -1061,19 +1061,19 @@ public class Candlelight : IDisposable
         mi_Details.Add(new cDetail("Hardware Version",     mk_Info.mk_DeviceVersion.HardVersion));
         mi_Details.Add(new cDetail("Firmware Version",     mk_Info.mk_DeviceVersion.SoftVersion));
         
-        if (mk_Info.mb_IsElmueSoft)
+        if (mk_Info.mb_IsExtended)
             mi_Details.Add(new cDetail("HAL      Version", mk_Info.mk_DeviceVersion.HalVersion));
 
-        mi_Details.Add(new cDetail("Firmware Type",        mk_Info.mb_IsElmueSoft ? "CANable 2.5" : "Legacy"));
+        mi_Details.Add(new cDetail("Firmware Type",        mk_Info.mb_IsExtended ? "CANable 2.5" : "Legacy"));
         mi_Details.Add(new cDetail("Supports CAN FD",      mk_Info.mb_SupportsFD  ? "Yes"         : "No"));
 
-        if (!mk_Info.mb_IsElmueSoft)
+        if (!mk_Info.mb_IsExtended)
         {
             mi_Details.Add(new cDetail("CAN Clock", String.Format("{0} MHz", mk_Info.mk_Capability.ms32_CanClock / 1000000)));
-            throw new Exception("This class supports only adapters with the CANable 2.5 firmware from ElmüSoft.");
+            throw new Exception("This class supports only adapters with the the CANable 2.5 firmware.");
         }
 
-        // ------------------ ElmüSoft ------------------
+        // ------- extended protocol -------
 
         mk_Info.mk_BoardInfo = CtrlTransfer<kBoardInfo>((Byte)eUsbRequest.GetBoardInfo, eDirection.In, mu8_Channel); 
         UInt16 u16_PinStatus = CtrlTransfer<UInt16>((Byte)eUsbRequest.GetPinStatus, eDirection.In, (UInt16)ePinID.BOOT0);
@@ -1229,7 +1229,7 @@ public class Candlelight : IDisposable
         if (!mb_InitDone || mi_WinUSB.Interface.Number == FIRMW_UPDATE_INTERFACE)
             throw new Exception("The device must be opened for the Candlelight interface.");
 
-        e_Flags |= eDeviceFlags.ProtocolElmue;
+        e_Flags |= eDeviceFlags.ProtocolExt;
         if ((mk_Info.mk_Capability.me_Feature & eDeviceFlags.SendUsbBlobs) > 0)
             e_Flags |= eDeviceFlags.SendUsbBlobs;
 
@@ -1246,10 +1246,10 @@ public class Candlelight : IDisposable
     {
         mb_Started = false;
 
-        // IMPORTANT: Set flag ProtocolElmue always to make sure that the device can send debug messages.
+        // IMPORTANT: Set flag ProtocolExt always to make sure that the device can send debug messages.
         // Should there be a legacy device connected, it will ignore all flags sent with GS_ModeReset
         CtrlTransfer((Byte)eUsbRequest.SetDeviceMode, eDirection.Out, mu8_Channel, 
-                      new kDeviceMode(eDevMode.Reset, eDeviceFlags.ProtocolElmue));
+                      new kDeviceMode(eDevMode.Reset, eDeviceFlags.ProtocolExt));
     }
 
     /// <summary>
@@ -1333,7 +1333,7 @@ public class Candlelight : IDisposable
     /// <summary>
     /// Send a SETUP request to the firmware. All structures must have a fix size (no optional fields like a Timestamps)
     /// u8_Request must be eUsbRequest for interface 0 and eDfuRequest for interface 1.
-    /// This function can obtain the feedback from the ElmüSoft firmware, but works also with legacy firmware.
+    /// This function can obtain the feedback from the CANable 2.5 firmware, but works also with legacy firmware.
     /// </summary>
     T CtrlTransfer<T>(Byte u8_Request, eDirection e_Dir, UInt16 u16_Value, T k_Struct = default(T)) 
     {
@@ -1351,7 +1351,7 @@ public class Candlelight : IDisposable
         }
 
         // The old firmware checks that wValue is a valid channel (must be == 0)
-        // wValue = Channel / PinID for ELM_ReqGetPinStatus
+        // wValue = Channel / PinID for EXT_ReqGetPinStatus
         UInt16 wValue = u16_Value; 
         // wIndex is the interface number (0 = Candlelight, 1 = DFU)
         UInt16 wIndex = mi_WinUSB.Interface.Number;
@@ -1473,7 +1473,7 @@ public class Candlelight : IDisposable
             throw new Exception("Too many Tx packets.");
 
         if ((mk_Info.mk_Capability.me_Feature & eDeviceFlags.SendUsbBlobs) == 0)
-            throw new Exception("Sending blobs requires the ElmüSoft firmware.");
+            throw new Exception("Sending blobs requires the CANable 2.5 firmware.");
 
         List<Byte> i_Transmit = new List<Byte>(MAX_BLOB_SIZE);
 
@@ -1592,10 +1592,10 @@ public class Candlelight : IDisposable
         // original packet must not be stored in mi_TxEcho --> cloning required
         i_Packet = i_Packet.Clone();
 
-        cTxFrameElmue i_TxFrame = new cTxFrameElmue(i_Packet);
+        cTxFrameExt i_TxFrame = new cTxFrameExt(i_Packet);
 
         // The STM32G431 supports to store a unique 8 bit marker for each sent frame which is returned when the frame has been acknowledged.
-        // The firmware sends the marker back in kTxEchoElmue and we get the sent frame from mk_EchoFrames to display it to the user.
+        // The firmware sends the marker back in kTxEchoExt and we get the sent frame from mk_EchoFrames to display it to the user.
         // 255 markers are far more than enough because the processor has a Tx FIFO for 3 CAN packtes and the firmware can store
         // additionally 64 waiting frames in the queue. When a Tx buffer overflow is reported any further SendPacket() is blocked.
         if (mb_EnableTxEcho)
@@ -1667,12 +1667,12 @@ public class Candlelight : IDisposable
         cHeader i_Struct;
         switch (i_Header.me_MesgType)
         {
-            case eMessageType.RxFrame: i_Struct = Utils.BytesToStructureVar<cRxFrameElmue>(u8_Frame, 0); break;
-            case eMessageType.Error:   i_Struct = Utils.BytesToStructureVar<cErrorElmue>  (u8_Frame, 0); break;
-            case eMessageType.String:  i_Struct = Utils.BytesToStructureVar<cStringElmue> (u8_Frame, 0); break;
-            case eMessageType.Busload: i_Struct = Utils.BytesToStructureVar<cBusloadElmue>(u8_Frame, 0); break;
-            case eMessageType.TxEcho:  i_Struct = Utils.BytesToStructureVar<cTxEchoElmue> (u8_Frame, 0);
-                mu8_RxEchoMarker = ((cTxEchoElmue)i_Struct).mu8_Marker;
+            case eMessageType.RxFrame: i_Struct = Utils.BytesToStructureVar<cRxFrameExt>(u8_Frame, 0); break;
+            case eMessageType.Error:   i_Struct = Utils.BytesToStructureVar<cErrorExt>  (u8_Frame, 0); break;
+            case eMessageType.String:  i_Struct = Utils.BytesToStructureVar<cStringExt> (u8_Frame, 0); break;
+            case eMessageType.Busload: i_Struct = Utils.BytesToStructureVar<cBusloadExt>(u8_Frame, 0); break;
+            case eMessageType.TxEcho:  i_Struct = Utils.BytesToStructureVar<cTxEchoExt> (u8_Frame, 0);
+                mu8_RxEchoMarker = ((cTxEchoExt)i_Struct).mu8_Marker;
                 break;
             default:
                 throw new Exception("Received invalid USB message device (MessageType = " + u8_Frame[1] + ")");
@@ -1689,7 +1689,7 @@ public class Candlelight : IDisposable
         return i_Struct;
     }
 
-    public CanPacket RxFrameToCanPacket(cRxFrameElmue i_Frame)
+    public CanPacket RxFrameToCanPacket(cRxFrameExt i_Frame)
     {
         if (i_Frame == null)
             return null;
@@ -1717,7 +1717,7 @@ public class Candlelight : IDisposable
     /// If this function returns null there is either a firmware error or a programming error.
     /// This should never happen!
     /// </summary>
-    public CanPacket GetTxEchoPacket(cTxEchoElmue i_Echo)
+    public CanPacket GetTxEchoPacket(cTxEchoExt i_Echo)
     {
         if (!mb_InitDone || !mb_Started)
             throw new Exception("The device must be open and started.");
@@ -1751,9 +1751,9 @@ public class Candlelight : IDisposable
                 switch (i_Header.me_MesgType)
                 {
                     // These 3 messages send firmware timestamps
-                    case eMessageType.TxEcho:  s64_Stamp = ((cTxEchoElmue) i_Header).mu32_Timestamp; break;
-                    case eMessageType.RxFrame: s64_Stamp = ((cRxFrameElmue)i_Header).Timestamp;      break;
-                    case eMessageType.Error:   s64_Stamp = ((cErrorElmue)  i_Header).mu32_Timestamp; break;
+                    case eMessageType.TxEcho:  s64_Stamp = ((cTxEchoExt) i_Header).mu32_Timestamp; break;
+                    case eMessageType.RxFrame: s64_Stamp = ((cRxFrameExt)i_Header).Timestamp;      break;
+                    case eMessageType.Error:   s64_Stamp = ((cErrorExt)  i_Header).mu32_Timestamp; break;
                 }
             }
 
@@ -1810,7 +1810,7 @@ public class Candlelight : IDisposable
     /// e_BusStatus returns the current bus status (active, warning, passive, off)
     /// e_Level return the error level (low, ledium, high)
     /// </summary>
-    public String FormatCanErrors(cErrorElmue i_Error, out eBusStatus e_BusStatus, out eErrorLevel e_Level)
+    public String FormatCanErrors(cErrorExt i_Error, out eBusStatus e_BusStatus, out eErrorLevel e_Level)
     {
         eErrFlagsCanID e_ID    = (eErrFlagsCanID)i_Error.me_ErrID;
         eErrFlagsByte1 e_Byte1 = (eErrFlagsByte1)i_Error.mu8_ErrData[1];
@@ -1881,7 +1881,7 @@ public class Candlelight : IDisposable
     /// Switch the Candlelight into firmware update mode.
     /// This function requires that you have called EnumDevices(Interface = 1) before to get access to interface 1.
     /// IMPORTANT:
-    /// This will ONLY work if the Candlelight has the new CANable 2.5 firmware from ElmüSoft.
+    /// This will ONLY work if the Candlelight has the CANable 2.5 firmware.
     /// ALL legacy Candlelights have a sloppy firmware that does not respond to the Microsoft OS descriptor request for interface 1.
     /// The consequence is that Windows cannot install the WinUSB driver for the DFU interface and EnumDevices() will not find the device.
     /// ATTENTION:
@@ -1914,7 +1914,7 @@ public class Candlelight : IDisposable
 
         // Here k_Status.me_State is either AppIdle or AppDetach or Error.
 
-        // returning AppDetach has been added by ElmüSoft to the firmware and means that the user must reconnect the USB cable.
+        // returning AppDetach has been Added in CANable 2.5 to the firmware and means that the user must reconnect the USB cable.
         // This happens only if the pin BOOT0 was disabled before calling EnterDfuMode()
         if (k_Status.me_State == eDfuState.AppDetach)
             throw new Exception("Please reconnect the USB cable or press the Reset button.");
