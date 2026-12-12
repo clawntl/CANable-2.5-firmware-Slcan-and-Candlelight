@@ -6,6 +6,8 @@ turns that heading into the new version; the section becomes the release notes o
 
 ## Unreleased
 
+## v26.12.12 (2026-12-12)
+
 - **Python sample**: works with newer firmware. It stopped with "Update MIN_FIRMWARE in the code to the
   latest firmware version!" on any firmware newer than the version it was written for (v26.11.19), so
   every release broke it. `MIN_FIRMWARE` is now the oldest firmware it supports.
