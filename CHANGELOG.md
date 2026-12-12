@@ -6,6 +6,10 @@ turns that heading into the new version; the section becomes the release notes o
 
 ## Unreleased
 
+- **Python sample**: works with newer firmware. It stopped with "Update MIN_FIRMWARE in the code to the
+  latest firmware version!" on any firmware newer than the version it was written for (v26.11.19), so
+  every release broke it. `MIN_FIRMWARE` is now the oldest firmware it supports.
+
 - **Crate `canable25`**: Slcan writes may take up to 1 s instead of 5 ms. A short delay of the computer
   could break them on Windows ("The semaphore timeout period has expired").
 
